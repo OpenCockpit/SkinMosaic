@@ -1,8 +1,8 @@
 # SkinMosaic - Next generation Enigma2 skin design
 
 SkinMosaic is a skin design kit for enigma2 system and plugin skins providing:
-- **ZAML**, a high level language a skin is written in, with shared building blocks that live in one place and are reused by all plugins;
-- **an offline compiler**, `zmlcompile`, that compiles a skin into the plain, flat XML enigma2 loads.
+- **Mosaic**, a high level language a skin is written in, with shared building blocks that live in one place and are reused by all plugins;
+- **an offline compiler**, `ymlcompile`, that compiles a skin into the plain, flat XML enigma2 loads.
 
 ## The mosaic skin design concept
 

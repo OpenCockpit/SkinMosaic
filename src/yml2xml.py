@@ -2,8 +2,8 @@
 # License: GNU General Public License v3.0
 
 
-# Converts ZAML (skin.zml / *.zmlinc) to the XML of the compiler (skin.xml / *.xmlinc): the loops, tables, boxes, lists and
-# pagers are expanded (zmlexpand.py), the result is parsed (zmlparser.py) and written as XML. xmlinc.py compiles that.
+# Converts Mosaic (skin.yml / *.yml) to the XML of the compiler (skin.xml and its parts): the loops, tables, boxes, lists and
+# pagers are expanded (ymlexpand.py), the result is parsed (ymlparser.py) and written as XML. xmlinc.py compiles that.
 #
 # Mapping:
 #   - a mapping {tag: {attr: "val", ..., children: [...]}} becomes
@@ -14,7 +14,7 @@
 #     before that item.
 #   - SPECIAL CASE: a "convert" node holding a "cell" key (rather than plain
 #     text/children) is a TemplatedMultiContent(Ex) template in the domain-
-#     level schema documented in SkinMosaic/README.md and xml2zml.py's module
+#     level schema documented in SkinMosaic/README.md and xml2yml.py's module
 #     docstring - fromDomainCell() expands its text/icon/progress/raw fields
 #     back into the {template, fonts, itemHeight, ...} shape described next,
 #     which renderConvertTemplate()/pyCall() below turn into the actual
@@ -55,8 +55,8 @@ import os
 import re
 import sys
 from FileUtils import readFile, writeFile
-from zmlexpand import expand, sourceLines
-from zmlparser import ZmlParser, Commented, HexInt, splitFlowItems, INCLUDE_TAGS  # noqa: F401  # pylint: disable=unused-import
+from ymlexpand import expand, sourceLines
+from ymlparser import YmlParser, Commented, HexInt, splitFlowItems, INCLUDE_TAGS  # noqa: F401  # pylint: disable=unused-import
 
 
 TEMPLATE_KEYS = (
@@ -88,7 +88,7 @@ PYTHON_ATTRS = {"template"}
 # "text" key of any other element is its text attribute.
 TEXT_BODY_TAGS = {"applet", "convert"}
 
-# --marks: every element gets an _src="file:line" attribute that points back to the line of the ZAML source it came
+# --marks: every element gets an _src="file:line" attribute that points back to the line of the Mosaic source it came
 # from (xml2svg prints it on the box it draws, so a box can be found in the source). Not for the tags that are for the
 # compiler only or have a text body of their own: they are not drawn, and an _src would be taken for a variable on an
 # <xmlinc>.
@@ -141,7 +141,7 @@ def isFormulaSegment(seg, attr):
 
 
 def wrapEval(value, attr=None):
-    """Inverse of xml2zml.py's stripEval(): re-wrap a formula segment in
+    """Inverse of xml2yml.py's stripEval(): re-wrap a formula segment in
     eval(...) for xmlinc to evaluate at compile time. Splits on the commas
     outside parentheses since every real eval() usage in this codebase wraps
     exactly one comma-segment of a position/size pair (e.g.
@@ -170,11 +170,11 @@ def wrapEval(value, attr=None):
 
 
 def toXmlIncFile(filename):
-    """An include that names its .zmlinc has to name the .xmlinc that is made from it."""
+    """An include that names its .yml has to name the .xml that is made from it."""
     if not isinstance(filename, str):
         return filename
-    if filename.endswith(".zmlinc"):
-        return filename[: -len(".zmlinc")] + ".xmlinc"
+    if filename.endswith(".yml"):
+        return filename[: -len(".yml")] + ".xml"
     return filename  # bare name (no extension) - xmlinc.py's own default applies either way
 
 
@@ -313,7 +313,7 @@ def renderConvertTemplate(body):
 
 
 # ---------------------------------------------------------------------------
-# Domain-level "cell" schema (the inverse of xml2zml.py's toDomainCell()) -
+# Domain-level "cell" schema (the inverse of xml2yml.py's toDomainCell()) -
 # see that file's module docstring for the schema itself. Reconstructs the
 # same {template, fonts, itemHeight, ...} intermediate shape renderConvert
 # Template()/pyCall() above already know how to turn into Python source, so
@@ -339,7 +339,7 @@ def toIntOrExpr(s):
 
 
 def parsePosSize(field):
-    """Inverse of xml2zml.py's posSizeFields(): "x,y"/"w,h" strings back to
+    """Inverse of xml2yml.py's posSizeFields(): "x,y"/"w,h" strings back to
     the [x, y]/[w, h] list shape MultiContentEntry*'s pos=/size= kwargs
     need."""
     def pair(s):
@@ -351,7 +351,7 @@ def parsePosSize(field):
 def fontKey(font_val):
     """A font is either a domain-resolved "Family;Size" string (from a
     text/border field) or a raw {call, args} node (e.g. parseFont(...),
-    inlined by xml2zml.py's toDomainField for a font it couldn't resolve to
+    inlined by xml2yml.py's toDomainField for a font it couldn't resolve to
     that string form) - dedup key is the string itself, or its repr, so
     identical raw font calls still collapse to one shared fonts[] entry
     instead of one per reference."""
@@ -363,7 +363,7 @@ def internFonts(cell):
     domain-resolved "Family;Size" string, or a raw {call, args} node's own
     repr) to that font's slot in fonts_list.
 
-    If the cell carries an explicit fonts: list (xml2zml.py's toDomainCell()
+    If the cell carries an explicit fonts: list (xml2yml.py's toDomainCell()
     always preserves the source template's fonts[] there, verbatim, in its
     original order - see that function's comment), fonts_list IS that list,
     unchanged: font=N is a POSITIONAL reference, possibly relied on by
@@ -377,13 +377,13 @@ def internFonts(cell):
     index; first occurrence wins if two slots would share a key.
 
     Falls back to the old collect-by-first-use behavior only when the cell
-    predates this key (e.g. an older hand-written .zmlinc that inlines font
+    predates this key (e.g. an older hand-written .yml that inlines font
     strings directly on its fields without ever declaring a fonts: list)."""
     if "fonts" in cell:
         # cell["fonts"] is a list, so its items arrive Commented-
         # wrapped (same as "fields"/"template" elsewhere) - unwrap before
         # inspecting. A plain two-arg gFont() entry is written as its
-        # resolved "Family;Size" string (xml2zml.py's renderDomainCell) -
+        # resolved "Family;Size" string (xml2yml.py's renderDomainCell) -
         # normalize it back to the {call, args} form every other downstream
         # consumer (pyCall, via renderConvertTemplate) expects; anything
         # else is already that raw dict form, unchanged.
@@ -404,7 +404,7 @@ def internFonts(cell):
                     font_index.setdefault(repr(font_entry), i)
                 else:
                     # Symbolic reference (e.g. "$F_medium", a <global> name
-                    # declared elsewhere, like fonts.zmlinc) - zml2xml.py
+                    # declared elsewhere, like fonts.yml) - yml2xml.py
                     # never sees <global> values (xmlinc.py resolves those
                     # later, as a generic textual $-substitution pass over
                     # the compiled XML - see its resolveValue()), so there's
@@ -660,7 +660,7 @@ def renderNode(tag, body, level, lines, mark=None, line=None):
         # A "text" key alongside real children can only be a same-named
         # attribute (e.g. <widget text="UHD">...</widget>) - the special
         # element-own-text-content meaning only applies when there are no
-        # children, mirroring xml2zml.py's mutually exclusive if/elif. And
+        # children, mirroring xml2yml.py's mutually exclusive if/elif. And
         # only an element that has a text body at all (TEXT_BODY_TAGS) can
         # have it: <eLabel text="NOW"/> is an attribute, not <eLabel>NOW</eLabel>.
         text = None
@@ -690,7 +690,7 @@ def renderNode(tag, body, level, lines, mark=None, line=None):
         # single-line convert's (ClockToText, ServiceTime, ...) text is.
         lines.append(f"{prefix}<{tag}{attr_str}>")
         for _line in xmlEscapeText(text).split("\n"):
-            lines.append(_line)   # as written: the indentation is part of the body (see xml2zml's verbatimBody)
+            lines.append(_line)   # as written: the indentation is part of the body (see xml2yml's verbatimBody)
         lines.append(f"{prefix}</{tag}>")
     elif text is not None:
         lines.append(f"{prefix}<{tag}{attr_str}>{xmlEscapeText(text)}</{tag}>")
@@ -703,13 +703,13 @@ def isScreenPart(mark):
     return not os.path.basename(mark).startswith("screen_")
 
 
-def zml2xml(text, is_full_document, mark=None):
-    """The XML of the ZAML source text (is_full_document: a skin.zml, else a part).
+def yml2xml(text, is_full_document, mark=None):
+    """The XML of the Mosaic source text (is_full_document: a skin.yml, else a part).
 
     mark: the name of the source file, to have every element carry an _src="name:line" attribute (see
     MARK_ATTR); None for the plain conversion."""
     origins = []
-    parser = ZmlParser(expand(text, origins))
+    parser = YmlParser(expand(text, origins))
     root = parser.parseDocument()
     if mark and root is not None:   # a mark names the line of the source, not the one of the expanded text
         sourceLines(root, origins, 0)
@@ -727,9 +727,9 @@ def zml2xml(text, is_full_document, mark=None):
         # since xmlpretty is the actual last step that (re)writes this line).
         lines.append('<?xml version="1.0" ?>')
     if isinstance(root, list):
-        # More than one top-level sibling (xml2zml.py's own docstring on
+        # More than one top-level sibling (xml2yml.py's own docstring on
         # this - a bare "- tag:" dash list, the same shape a "children:"
-        # list already uses) - a .xmlinc fragment can genuinely have more
+        # list already uses) - a .xml fragment can genuinely have more
         # than one root element with nothing wrapping them.
         for item in root:
             if isinstance(item, Commented) and item.comment:
@@ -745,19 +745,24 @@ def zml2xml(text, is_full_document, mark=None):
     return "\n".join(lines) + "\n"
 
 
+FULL_DOCUMENT = "skin.yml"   # the full document of a skin; every other .yml is a part (a screen, a body, ...)
+
+
+def isFullDocument(srcinfile):
+    return os.path.basename(srcinfile) == FULL_DOCUMENT
+
+
 def deriveOutFile(srcinfile):
-    if srcinfile.endswith(".zmlinc"):
-        return srcinfile[: -len(".zmlinc")] + ".xmlinc"
-    if srcinfile.endswith(".zml"):
-        return srcinfile[: -len(".zml")] + ".xml"
+    if srcinfile.endswith(".yml"):
+        return srcinfile[: -len(".yml")] + ".xml"
     raise ValueError(f"cannot derive output filename from: {srcinfile}")
 
 
 def parseArgs(argv):
-    parser = argparse.ArgumentParser(prog="zml2xml.py")
-    parser.add_argument("-i", dest="srcinfile", required=True, help="source .zml/.zmlinc file")
+    parser = argparse.ArgumentParser(prog="yml2xml.py")
+    parser.add_argument("-i", dest="srcinfile", required=True, help="source .yml file (skin.yml: the full document, any other: a part)")
     parser.add_argument("-o", dest="srcoutfile", default=None,
-                        help="destination .xml/.xmlinc file (default: input filename with opposite extension)")
+                        help="destination .xml file (default: input filename with opposite extension)")
     parser.add_argument("--marks-path", dest="marks_path", action="store_true",
                         help="with --marks: the _src names the file with the path as given, not only its name")
     parser.add_argument("--marks", dest="marks", action="store_true",
@@ -776,9 +781,9 @@ def main(argv):
         print(f"ERROR: source file not found: {args.srcinfile}")
         sys.exit(1)
 
-    is_full_document = args.srcinfile.endswith(".zml")
+    is_full_document = isFullDocument(args.srcinfile)
     mark = (args.srcinfile if args.marks_path else os.path.basename(args.srcinfile)) if args.marks else None
-    writeFile(srcoutfile, zml2xml(readFile(args.srcinfile), is_full_document, mark))
+    writeFile(srcoutfile, yml2xml(readFile(args.srcinfile), is_full_document, mark))
 
 
 if __name__ == "__main__":

@@ -13,9 +13,7 @@ base="${3:-$GIT_DEV}"
 git="$base/$domain"
 echo git: $git
 
-for file in $git/src/skin/*.*xml* $git/src/skin/$skin/*.*xml*; do
-	# only .xml and .xmlinc: the glob also matches backups such as skin.xml.org
-	case "$file" in *.xml|*.xmlinc) ;; *) continue ;; esac
+for file in $git/src/skin/*.xml $git/src/skin/$skin/*.xml; do
 	if [ -f "$file" ]; then
 		echo "Processing $file..."
 		python "$(dirname "$0")"/src/xmlpretty.py -i "$file" -o "$file"

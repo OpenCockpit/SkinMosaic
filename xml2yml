@@ -1,0 +1,17 @@
+#!/bin/bash
+# xml2yml [source .xml file] [destination .yml file]
+# Turns XML skin files into Mosaic, to bring an existing XML skin into Mosaic. Without a source: every .xml of the
+# current directory.
+src=$1
+dst=$2
+
+if [ -z "$1" ]; then
+	for src in *.xml; do
+		[ -f "$src" ] || continue
+		python "$(dirname "$0")"/src/xml2yml.py -i "$src"
+	done
+elif [ -z "$2" ]; then
+	python "$(dirname "$0")"/src/xml2yml.py -i "$src"
+else
+	python "$(dirname "$0")"/src/xml2yml.py -i "$src" -o "$dst"
+fi

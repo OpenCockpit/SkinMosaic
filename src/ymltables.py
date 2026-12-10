@@ -2,16 +2,16 @@
 # License: GNU General Public License v3.0
 
 
-# Draws the tables of a ZAML source (.zml/.zmlinc) as an SVG: every table, its rows and columns, and its cells as boxes, each
+# Draws the tables of a Mosaic source (.yml) as an SVG: every table, its rows and columns, and its cells as boxes, each
 # labelled with its place (row, column) and the line it is written on in the source - to find a cell in the file, and the
 # cell a line of the file is. Only the tables are drawn, not what is in the cells.
 #
-# The tables are laid out by zmlexpand itself (its tableHook), so the drawing is the layout the skin gets: the source is
-# expanded with a marker element added for every table, row, column and cell, compiled like zml2svg does it (the includes
+# The tables are laid out by ymlexpand itself (its tableHook), so the drawing is the layout the skin gets: the source is
+# expanded with a marker element added for every table, row, column and cell, compiled like yml2svg does it (the includes
 # of the source, the shared definitions of Common: fonts, radii, frames, lists, globals ...) and the markers are drawn.
-# The tables in the template of a ZAML list are not drawn.
+# The tables in the template of a Mosaic list are not drawn.
 #
-# usage: zmltables.py -i <source .zml/.zmlinc> -o <dst .svg> [--size WxH] [-c commondir] [--srcdir dir]
+# usage: ymltables.py -i <source .yml> -o <dst .svg> [--size WxH] [-c commondir] [--srcdir dir]
 
 import argparse
 import os
@@ -19,11 +19,11 @@ import re
 import sys
 import tempfile
 
-import zmlexpand
+import ymlexpand
 import xml2svg
 from FileUtils import readFile, writeFile
-from zml2xml import zml2xml
-from zmlparser import Commented
+from yml2xml import yml2xml
+from ymlparser import Commented
 from xmlinc import Element
 
 # the name of a marker element: zt:<kind>:<fields separated by ":">, numbers only (the compiler evaluates an attribute with a
@@ -97,10 +97,10 @@ def makeHook(rowLines):
         tx, ty = g["x"], g["y"]
         made = [marker(f'table:{line}:{len(g["widths"])}:{len(g["heights"])}', tx, ty, g["width"], g["height"])]
         for c, (cx, cw) in enumerate(zip(g["xs"], g["widths"])):
-            made.append(marker(f"column:{line}:{c + 1}", zmlexpand.plus(tx, cx), ty, cw, g["height"]))
+            made.append(marker(f"column:{line}:{c + 1}", ymlexpand.plus(tx, cx), ty, cw, g["height"]))
         for r, (ry, rh) in enumerate(zip(g["ys"], g["heights"])):
             rowLine = rows[r] if r < len(rows) else ""
-            made.append(marker(f"row:{line}:{r + 1}:{rowLine}", tx, zmlexpand.plus(ty, ry), g["width"], rh))
+            made.append(marker(f"row:{line}:{r + 1}:{rowLine}", tx, ymlexpand.plus(ty, ry), g["width"], rh))
         for r, c, rowspan, colspan, x, y, w, h, cell in g["cells"]:
             made.append(marker(f'cell:{line}:{r + 1}:{c + 1}:{rowspan}:{colspan}:{cell.get("__line", "")}', x, y, w, h))
         return made
@@ -110,19 +110,19 @@ def makeHook(rowLines):
 def compileMarkers(expanded, srcdir, commondir, size):
     """The marker elements of the expanded source, compiled (numbers), and the size of the canvas."""
     with tempfile.TemporaryDirectory() as tmp:
-        xmlFile = os.path.join(tmp, "source.xmlinc")
-        writeFile(xmlFile, zml2xml(expanded, False))
+        xmlFile = os.path.join(tmp, "source.xml")
+        writeFile(xmlFile, yml2xml(expanded, False))
         # the shared definitions first (Common/src/skin/<skin>, the common dir of the build), the source's own after them: it wins
         cmndir = os.path.join(commondir, os.path.basename(os.path.abspath(srcdir))) if commondir else srcdir
         includes = []
         incdirs = [srcdir] if os.path.normcase(os.path.abspath(cmndir)) == os.path.normcase(os.path.abspath(srcdir)) else [cmndir, srcdir]
         for n, incdir in enumerate(incdirs):
             for name in INCLUDES:
-                if os.path.isfile(os.path.join(incdir, name + ".xmlinc")):
-                    includes.append(os.path.join(incdir, name + ".xmlinc"))
-                elif os.path.isfile(os.path.join(incdir, name + ".zmlinc")):
-                    converted = os.path.join(tmp, f"{n}_{name}.xmlinc")
-                    writeFile(converted, zml2xml(readFile(os.path.join(incdir, name + ".zmlinc")), False))
+                if os.path.isfile(os.path.join(incdir, name + ".xml")):
+                    includes.append(os.path.join(incdir, name + ".xml"))
+                elif os.path.isfile(os.path.join(incdir, name + ".yml")):
+                    converted = os.path.join(tmp, f"{n}_{name}.xml")
+                    writeFile(converted, yml2xml(readFile(os.path.join(incdir, name + ".yml")), False))
                     includes.append(converted)
         parsed, _colors = xml2svg.compileSource(xmlFile, cmndir, includes, size, srcdir)
     nodes = parsed if isinstance(parsed, list) else [parsed]
@@ -234,8 +234,8 @@ def render(markers, canvas, title):
 
 
 def parseArgs(argv):
-    parser = argparse.ArgumentParser(prog="zmltables.py")
-    parser.add_argument("-i", dest="src", required=True, help="source .zml/.zmlinc file")
+    parser = argparse.ArgumentParser(prog="ymltables.py")
+    parser.add_argument("-i", dest="src", required=True, help="source .yml file")
     parser.add_argument("-o", dest="dst", required=True, help="output .svg file")
     parser.add_argument("--size", dest="size", help="WxH: the canvas, and $width/$height of a part (default: the size of its "
                         "screen, else 1920x1080)")
@@ -253,12 +253,12 @@ def main(argv):
         guess = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Common", "src", "skin")
         commondir = os.path.normpath(guess) if os.path.isdir(guess) else None
     annotated, rowLines = annotate(readFile(src))
-    zmlexpand.tableHook = makeHook(rowLines)
+    ymlexpand.tableHook = makeHook(rowLines)
     try:
-        expanded = zmlexpand.expand(annotated)
+        expanded = ymlexpand.expand(annotated)
     finally:
-        zmlexpand.tableHook = None
-    if "__line:" in expanded:   # a table that could not be laid out (reported by zmlexpand) is left as it is
+        ymlexpand.tableHook = None
+    if "__line:" in expanded:   # a table that could not be laid out (reported by ymlexpand) is left as it is
         expanded = re.sub(r"^[ \t]*__line: \d+\n", "", expanded, flags=re.M)
         expanded = re.sub(r"\{__line: \d+(, )?", "{", expanded)
     markers, canvas = compileMarkers(expanded, srcdir, commondir, args.size)

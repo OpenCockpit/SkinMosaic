@@ -1,11 +1,15 @@
 #!/bin/bash
 # xml2svg <domain>
-# xml2svg <compiled skin.xml | source .xmlinc> [dst .svg file] [--size WxH] [--include file ...] [-c commondir]
-# A source file with no dst writes <file>.svg next to it; for a .xmlinc, fonts.xmlinc, colors.xmlinc, ... of the
+# xml2svg <compiled skin.xml | source .xml> [dst .svg file] [--size WxH] [--include file ...] [-c commondir]
+# A source file with no dst writes <file>.svg next to it; for a part, fonts.xml, colors.xml, ... of the
 # shared Common/src/skin (next to this tool's directory) and then of the same dir are included automatically if present.
 # Without -c, includes are also looked up in Common/src/skin/<skin>, then Common/src/skin, like the build does.
 extra=()
 commondir="$(cd "$(dirname "$0")/../Common/src/skin" 2>/dev/null && pwd)"   # the shared building blocks
+# true for a part, false for a complete document (see isXmlPart() of FileUtils.py)
+isPart() {
+	python -c 'import sys; sys.path.insert(0, sys.argv[1]); from FileUtils import readFile, isXmlPart; sys.exit(not isXmlPart(readFile(sys.argv[2])))' "$(dirname "$0")/src" "$1"
+}
 if [ -f "$1" ]; then
 	src="$1"
 	shift
@@ -15,7 +19,7 @@ if [ -f "$1" ]; then
 	else
 		dst="${src%.*}.svg"
 	fi
-	if [[ "$src" == *.xmlinc ]]; then
+	if [[ "$src" == *.xml ]] && isPart "$src"; then
 		srcdir="$(cd "$(dirname "$src")" && pwd)"
 		# the definitions (fonts, colors, radii, ...) every screen may use, the shared ones first so that those
 		# of the directory win, not the file itself
@@ -23,12 +27,12 @@ if [ -f "$1" ]; then
 		[ -n "$commondir" ] && [ "$commondir" != "$srcdir" ] && incdirs+=("$commondir")
 		incdirs+=("$srcdir")
 		for incdir in "${incdirs[@]}"; do
-			for inc in fonts.xmlinc colors.xmlinc radii.xmlinc frames.xmlinc lists.xmlinc screenpart_globals.xmlinc globals.xmlinc display_globals.xmlinc; do
+			for inc in fonts.xml colors.xml radii.xml frames.xml lists.xml screenpart_globals.xml globals.xml display_globals.xml; do
 				[ "$inc" != "$(basename "$src")" ] && [ -f "$incdir/$inc" ] && extra+=(--include "$incdir/$inc")
 			done
 		done
 	fi
-	if [[ "$src" == *.xmlinc || "$src" == *.xml ]] && [ -n "$commondir" ]; then
+	if [[ "$src" == *.xml ]] && [ -n "$commondir" ]; then
 		extra+=(-c "$commondir/$(basename "$(cd "$(dirname "$src")" && pwd)")")   # a later -c of the caller wins
 	fi
 elif [ -z "$2" ]; then
@@ -53,7 +57,7 @@ if [ -n "$plugin" ] && [ "$plugin" != "Common" ]; then
 fi
 
 if [ -z "$src" ] || [ -z "$dst" ]; then
-	echo "$0 <compiled skin.xml | source .xmlinc> [dst .svg file] [--size WxH] [--include fonts.xmlinc ...] [-c commondir]"
+	echo "$0 <compiled skin.xml | source .xml> [dst .svg file] [--size WxH] [--include fonts.xml ...] [-c commondir]"
 	exit 1
 fi
 

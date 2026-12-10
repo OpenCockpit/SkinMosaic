@@ -26,7 +26,7 @@ import json
 import argparse
 import tempfile
 import xmlinc
-from FileUtils import readFile, writeFile
+from FileUtils import readFile, writeFile, isXmlPart
 from xmlinc import XmlParser, Element, Comment, XmlParseError, XMLInclude
 
 # A non-visual tag at screen level: metadata, not something with an on-screen
@@ -54,7 +54,7 @@ PAGE_MARGIN = 20
 # The only attributes the drawing depends on: an unknown $var anywhere else (fonts, radii, colors, ...) is not reported
 REPORTED_ATTRS = {"position", "size"}
 
-# zml2xml.py --marks leaves an attribute of this name on every element: "file:line" of the ZAML source it came from
+# yml2xml.py --marks leaves an attribute of this name on every element: "file:line" of the Mosaic source it came from
 MARK_ATTR = "_src"
 
 
@@ -179,9 +179,9 @@ def sourceFiles(screen, marks):
 
 
 def sourceId(node, marks, files):
-    """The id printed on a box: the line of the element in its ZAML source - prefixed by the number of the source
+    """The id printed on a box: the line of the element in its Mosaic source - prefixed by the number of the source
     file ("2:17") when the screen is made of more than one, the legend in the screen's header names them. None for
-    an element without a source mark (not from a ZAML source)."""
+    an element without a source mark (not from a Mosaic source)."""
     mark = marks.get(id(node))
     if not mark:
         return None
@@ -302,7 +302,7 @@ def renderScreenBoxes(screen, screen_w, screen_h, globalColors, screen_idx, mark
     stable) - so svg2xml.py can match a possibly-edited box back to the
     exact element it came from, via the <metadata> tree it also embeds.
 
-    An element that came from a ZAML source also shows the line it starts on there (see sourceId()) in front of
+    An element that came from a Mosaic source also shows the line it starts on there (see sourceId()) in front of
     its label, and has it in its tooltip and as data-src.
 
     The labels are not part of the boxes: they are all drawn after the last box (a box drawn later would
@@ -406,7 +406,7 @@ def scanColorsRecursive(nodes, cmap):
     """Collects every <color name=... value=.../> anywhere in the given
     tree (unlike buildColorMap(), which only looks at one element's direct
     children) - for loading colors from a separate file, e.g. a shared
-    colors.xmlinc, that a bare fragment doesn't carry itself."""
+    colors.xml, that a bare fragment doesn't carry itself."""
     for n in nodes:
         if not isinstance(n, Element):
             continue
@@ -418,7 +418,7 @@ def scanColorsRecursive(nodes, cmap):
 
 def wrapFragmentAsScreen(nodes, name, explicitSize):
     """Turns a bare screenpart's top-level element list (no enclosing
-    <screen>, e.g. Common/src/skin/screenpart_*.xmlinc) into a synthetic
+    <screen>, e.g. Common/src/skin/screenpart_*.xml) into a synthetic
     <screen> so the rest of the pipeline (collectScreens() et al) doesn't
     need to know the difference. A single already-<screen> node is passed
     through as-is (it already carries its own size)."""
@@ -493,7 +493,7 @@ def parseArgs(argv):
     parser = argparse.ArgumentParser(prog="xml2svg.py")
     parser.add_argument("-i", dest="src", required=True,
                         help="compiled skin.xml (xmlinc already resolved), or a bare screenpart "
-                             "fragment (e.g. Common/src/skin/screenpart_*.xmlinc) with no <screen> wrapper")
+                             "fragment (e.g. Common/src/skin/screenpart_*.xml) with no <screen> wrapper")
     parser.add_argument("-o", dest="dst", required=True, help="output .svg file")
     parser.add_argument("--size", dest="size", help="WxH (e.g. 615x740) to use as the canvas for a bare "
                         "fragment - defaults to the computed bounding box of its own elements")
@@ -501,15 +501,15 @@ def parseArgs(argv):
     parser.add_argument("--srcdir", dest="srcdir", help="dir the input's <xmlinc> includes are looked up in first (source input only) - defaults to "
                         "the input's own dir; for an input that is a converted copy of a source in another dir")
     parser.add_argument("--include", dest="includes", action="append", default=[],
-                        help="source file(s) to process first, so their <global>/<color> defs (e.g. fonts.xmlinc, "
-                             "colors.xmlinc) are known while resolving the input - repeatable")
+                        help="source file(s) to process first, so their <global>/<color> defs (e.g. fonts.xml, "
+                             "colors.xml) are known while resolving the input - repeatable")
     parser.add_argument("--compile", dest="compile", action="store_true",
                         help="resolve <xmlinc>/$var/eval() first even if the input doesn't look like a source "
-                             "file (always done automatically for *.xmlinc and for any input containing <xmlinc>/<global>)")
+                             "file (always done automatically for a part and for any input containing <xmlinc>/<global>)")
     parser.add_argument("--plugin", dest="plugin", help="plugin name to put in place of the %%PLUGIN%% placeholder of a source "
                                                         "(the build replaces it in skin.xml with the name of the plugin's directory)")
     parser.add_argument("--colors", dest="colors", action="append", default=[],
-                        help="file(s) to scan for <color name=... value=.../> defs (e.g. colors.xmlinc) "
+                        help="file(s) to scan for <color name=... value=.../> defs (e.g. colors.xml) "
                              "to resolve named colors a bare fragment doesn't carry itself - repeatable")
     return parser.parse_args(argv)
 
@@ -529,7 +529,7 @@ def containsSourceTags(nodes):
 
 
 def compileSource(src, common, includes, size, srcdir=None):
-    """Runs a source file (skin.xml / *.xmlinc, uncompiled) through xmlinc.py's
+    """Runs a source file (skin.xml or a part, uncompiled) through xmlinc.py's
     own resolver and returns (parsed result, {color name: value}) - the same
     result a real build would splice in. size ("WxH") seeds $width/$height
     and $screen_width/$screen_height, which a bare screenpart inherits from
@@ -537,8 +537,8 @@ def compileSource(src, common, includes, size, srcdir=None):
     srcdir = os.path.normpath(srcdir) if srcdir else os.path.dirname(src)
     with tempfile.TemporaryDirectory() as tmp:
         inc = XMLInclude(srcdir, tmp, os.path.normpath(common) if common else srcdir)
-        # the output of a skin is declared by its output.xmlinc (a <resolution>), which a single screen does not
-        # include: what fills it (Window_Full, in frames.xmlinc) is sized from $output_width/$output_height, so the
+        # the output of a skin is declared by its output.xml (a <resolution>), which a single screen does not
+        # include: what fills it (Window_Full, in frames.xml) is sized from $output_width/$output_height, so the
         # canvas stands for the output
         out_w, out_h = (size or "1920x1080").lower().split("x")
         inc.globals.update({"$output_width": out_w, "$output_height": out_h})
@@ -588,12 +588,12 @@ def xml2svg(argv):
     dst = os.path.normpath(args.dst)
 
     print(f"reading: {src}")
-    xmlinc.markSources = True   # a .zmlinc include is converted with its line numbers, see takeSourceMarks()
+    xmlinc.markSources = True   # a .yml include is converted with its line numbers, see takeSourceMarks()
     xmlinc.reportOnlyAttrs = REPORTED_ATTRS
     parsed = loadDocument(src)
 
     extraColors = {}
-    if args.compile or src.lower().endswith(".xmlinc") or containsSourceTags(parsed):
+    if args.compile or isXmlPart(readFile(src)) or containsSourceTags(parsed):
         print("source input (<xmlinc>/$var/eval) - resolving with xmlinc first")
         parsed, extraColors = compileSource(src, args.common, args.includes, args.size, args.srcdir)
     if args.plugin:

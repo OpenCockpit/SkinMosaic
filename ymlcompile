@@ -1,9 +1,9 @@
 #!/bin/bash
-# zmlcompile <domain> [srcbase] [dstbase] [cmnbase]
-# Compiles the skins of a domain from their ZAML sources:
-#   1. skin.zml -> skin.xml (zml2xmldomain), on every build
-#   2. xmlinc compiles skin.xml into the rel tree; the .xmlinc it includes are generated on demand from the .zmlinc
-#      (as zml2xml does it) - in the plugin's tree and in Common
+# ymlcompile <domain> [srcbase] [dstbase] [cmnbase]
+# Compiles the skins of a domain from their Mosaic sources:
+#   1. skin.yml -> skin.xml (yml2xmldomain), on every build
+#   2. xmlinc compiles skin.xml into the rel tree; the .xml it includes are generated on demand from the .yml
+#      (as yml2xml does it) - in the plugin's tree and in Common
 . "$(dirname "$0")/common"
 
 domain=$("$(dirname "$0")/getdomain" "$1")
@@ -34,17 +34,17 @@ for file in "$dstskin/"*; do
 	[ -d "$file" ] || continue
 	skin=$(basename "$file")
 
-	# a skin is the plugin's own source: skin.xml, or the skin.zml it is generated from (a source tree of a ZAML based
+	# a skin is the plugin's own source: skin.xml, or the skin.yml it is generated from (a source tree of a Mosaic based
 	# plugin need not keep the generated skin.xml)
-	if [ ! -f "$srcskin/$skin/skin.xml" ] && [ ! -f "$srcskin/$skin/skin.zml" ]; then
-		echo "skin: $skin: no skin.xml or skin.zml in $srcskin/$skin, skipping"
+	if [ ! -f "$srcskin/$skin/skin.xml" ] && [ ! -f "$srcskin/$skin/skin.yml" ]; then
+		echo "skin: $skin: no skin.xml or skin.yml in $srcskin/$skin, skipping"
 		continue
 	fi
 	echo "skin: $skin"
 
-	# convert the full documents (skin.zml -> skin.xml) on every build: an old skin.xml must never be compiled, and neither git
+	# convert the full documents (skin.yml -> skin.xml) on every build: an old skin.xml must never be compiled, and neither git
 	# nor the file times tell reliably whether it is old. The includes are not converted here, xmlinc does that on demand.
-	(cd "$srcroot" && "$scriptdir/zml2xmldomain" . "$skin" "$srcbase") || exit 1
+	(cd "$srcroot" && "$scriptdir/yml2xmldomain" . "$skin" "$srcbase") || exit 1
 	(cd "$srcroot" && "$scriptdir/xmlprettydomain" . "$skin" "$srcbase")
 
 	# compile the xml source

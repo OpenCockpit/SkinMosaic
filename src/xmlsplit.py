@@ -30,7 +30,7 @@ def save_element_to_file(element, filename, srcdir):
     # size= tightening, ...) than this tool's own old minidom-based pass
     # ever did; the wrapper script runs the real xmlpretty on every file
     # this generates afterward instead.
-    filepath = os.path.join(srcdir, filename + ".xmlinc")
+    filepath = os.path.join(srcdir, filename + ".xml")
     tree = ET.ElementTree(element)
     tree.write(filepath)
     print(f"GENERATED: {filepath}")
@@ -54,7 +54,7 @@ def xmlsplit(src):
                     continue
                 filename = comp.tag + "_" + comp.attrib["type"]
                 save_element_to_file(comp, filename, srcdir)
-                skinlines.append(f'<xmlinc file="{filename}.xmlinc"/>')
+                skinlines.append(f'<xmlinc file="{filename}.xml"/>')
             skinlines.append("</components>")
         elif node.tag == "layouts":
             skinlines.append("<layouts>")
@@ -64,19 +64,19 @@ def xmlsplit(src):
                     continue
                 filename = comp.tag + "_" + comp.attrib["name"]
                 save_element_to_file(comp, filename, srcdir)
-                skinlines.append(f'<xmlinc file="{filename}.xmlinc"/>')
+                skinlines.append(f'<xmlinc file="{filename}.xml"/>')
             skinlines.append("</layouts>")
         elif node.tag in {"windowstyle", "windowstylescrollbar"}:
             filename = node.tag + "_" + node.attrib["id"]
             save_element_to_file(node, filename, srcdir)
-            skinlines.append(f'<xmlinc file="{filename}.xmlinc"/>')
+            skinlines.append(f'<xmlinc file="{filename}.xml"/>')
         else:
             if "name" in node.attrib:
                 filename = node.tag + "_" + node.attrib["name"]
             else:
                 filename = node.tag
             save_element_to_file(node, filename, srcdir)
-            skinlines.append(f'<xmlinc file="{filename}.xmlinc"/>')
+            skinlines.append(f'<xmlinc file="{filename}.xml"/>')
     skinlines.append("</skin>")
     skin = "\n".join(skinlines)
     writeFile(src, skin)

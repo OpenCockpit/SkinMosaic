@@ -2,38 +2,38 @@
 # License: GNU General Public License v3.0
 
 
-# The inverse of zml2xml.py: turns plain XML (skin.xml / *.xmlinc) into ZAML (skin.zml / *.zmlinc), for bringing an
-# existing XML skin into ZAML. See the SkinMosaic wiki ("Authoring in ZAML") for the language; this writes its elements
+# The inverse of yml2xml.py: turns plain XML (skin.xml and its parts) into Mosaic (skin.yml / *.yml), for bringing an
+# existing XML skin into Mosaic. See the SkinMosaic wiki ("Authoring in Mosaic") for the language; this writes its elements
 # (not loops, tables or lists).
 #
 # Two different parsers are used, each for the right job:
 #   - The outer XML container syntax (tags/attributes/comments/nesting) is a
 #     small hand-rolled recursive-descent parser, same rationale as
-#     zml2xml.py's hand-rolled ZAML reader: no dependency beyond what ships
+#     yml2xml.py's hand-rolled Mosaic reader: no dependency beyond what ships
 #     with Python, matching xmlinc.py's own approach to XML.
 #   - The Python dict literal inside a <convert type="..."> template block
 #     (see below) is parsed with the standard `ast` module. That content
 #     really is Python source, and `ast` - part of the interpreter itself,
 #     not a third-party package - is the correct tool for parsing Python,
 #     the same way the hand-rolled reader is the correct tool for the small
-#     syntax of ZAML. Reimplementing a Python-expression parser by hand (for
+#     syntax of Mosaic. Reimplementing a Python-expression parser by hand (for
 #     operator precedence, unary minus, nested calls, ...) would just be a
 #     worse copy of what `ast` already does. Needs Python 3.9+ (ast.unparse).
 #
 # This dialect assumes no mixed content: an element either holds only child
 # elements (a container) or only text (a leaf), never both - true of every
-# real skin.xml in this codebase, and the same assumption zml2xml.py's
+# real skin.xml in this codebase, and the same assumption yml2xml.py's
 # renderer makes on the way back.
 #
 # xmlinc's eval(formula) wrapper (e.g. position="0,eval($screen_height-48)")
 # is compile-time plumbing, not part of the formula, so attribute values are
-# unwrapped to just the formula on the way into ZAML (see stripEval()).
-# zml2xml.py's wrapEval() puts eval(...) back on the way to XML, using a
-# heuristic since ZAML no longer carries an explicit marker for it.
+# unwrapped to just the formula on the way into Mosaic (see stripEval()).
+# yml2xml.py's wrapEval() puts eval(...) back on the way to XML, using a
+# heuristic since Mosaic no longer carries an explicit marker for it.
 #
 # A <convert> block's template isn't rendered as a raw mirror of the Python
 # call syntax - see toDomainCell()/parseConvertTemplate() below and
-# the SkinMosaic wiki ("Authoring in ZAML") for the domain-level "cell"/"fields" schema this
+# the SkinMosaic wiki ("Authoring in Mosaic") for the domain-level "cell"/"fields" schema this
 # produces, hiding MultiContentEntry*/RT_*/font-index plumbing for the shapes
 # actually seen in this codebase (falls back to a lossless "raw" field, same
 # shape as before, for anything that doesn't match one of those shapes).
@@ -61,9 +61,9 @@ class Commented:
 
 
 class RawExpr(str):
-    """A string that must render as bare ZAML text (an identifier or Python
+    """A string that must render as bare Mosaic text (an identifier or Python
     expression), not a quoted string - the reverse of the "raw" concept
-    in zml2xml.py, here decided from the Python AST rather than a key name."""
+    in yml2xml.py, here decided from the Python AST rather than a key name."""
 
 
 # ---------------------------------------------------------------------------
@@ -87,7 +87,7 @@ class XmlParseError(ValueError):
 
 
 # The elements whose multi-line text is code (the Python of an <applet>, the template of a <convert> that isn't a
-# TemplatedMultiContent): it is kept exactly as written - tabs, blank lines, trailing spaces - so that converting to ZAML
+# TemplatedMultiContent): it is kept exactly as written - tabs, blank lines, trailing spaces - so that converting to Mosaic
 # and back changes nothing but the whitespace around the body (which xmlpretty sets anyway).
 VERBATIM_TAGS = {"applet", "convert"}
 
@@ -138,10 +138,10 @@ class XmlParser():
         common case of exactly one top-level element (unchanged from
         before - every existing caller keeps working untouched), or a list
         of Commented-wrapped ones if the source has more than one - true
-        XML requires exactly one root, but a .xmlinc *fragment* (spliced
+        XML requires exactly one root, but a .xml *fragment* (spliced
         into a parent document via literal text substitution) can be
         several bare sibling elements with nothing wrapping them, e.g.
-        Common's screenpart_BottomBar.xmlinc (two sibling <eLabel/>s) -
+        Common's screenpart_BottomBar.xml (two sibling <eLabel/>s) -
         silently parsing and returning only the first one, as this used to,
         is real, silent data loss for any such file."""
         self.skipSpace()
@@ -298,7 +298,7 @@ class HexInt(int):
     """An int literal that was actually written in hex in the source (e.g.
     border_color=0x595959) - a plain int has no memory of which base it was
     written in, so this carries that forward for renderKwargValue()/
-    zmlScalar() to render back the same way, rather than guessing from the
+    ymlScalar() to render back the same way, rather than guessing from the
     kwarg's name (a color that happened to be written in decimal should stay
     decimal, and a non-color int that happened to be hex should stay hex)."""
 
@@ -380,7 +380,7 @@ def parseConvertTemplate(text):
 
 # ---------------------------------------------------------------------------
 # Domain-level cell schema: hides MultiContentEntry*/RT_*/font-index plumbing
-# for the shapes actually seen in this codebase (see the SkinMosaic wiki, "Authoring in ZAML").
+# for the shapes actually seen in this codebase (see the SkinMosaic wiki, "Authoring in Mosaic").
 # Anything that doesn't match one of these exact shapes falls back to a "raw"
 # field carrying the untouched {call, args?, kwargs?} - never lossy, just not
 # upgraded. Resolving a tuple-index (value: 0) to a semantic name (startHM)
@@ -562,15 +562,15 @@ def toDomainCell(body):
 
 
 # ---------------------------------------------------------------------------
-# ZAML rendering
+# Mosaic rendering
 # ---------------------------------------------------------------------------
 
 def stripEval(value):
     """Replace every eval(<formula>) in an attribute value with just
     <formula> - xmlinc's eval() wrapper is compile-time plumbing, not part
-    of the formula itself, so it doesn't need to clutter the ZAML. Scans by
+    of the formula itself, so it doesn't need to clutter the Mosaic. Scans by
     matching parens (not a regex) so a formula containing its own parens,
-    e.g. eval(($width-100)/2), still unwraps correctly. zml2xml.py's
+    e.g. eval(($width-100)/2), still unwraps correctly. yml2xml.py's
     wrapEval() puts the eval(...) back on the way to XML."""
     out = []
     i = 0
@@ -593,7 +593,7 @@ def stripEval(value):
     return "".join(out)
 
 
-def zmlScalar(value):
+def ymlScalar(value):
     if isinstance(value, RawExpr):
         return str(value)
     if value is None:
@@ -614,7 +614,7 @@ def renderFlow(value):
         return "[" + ", ".join(renderFlow(v) for v in value) + "]"
     if isinstance(value, dict) and "call" in value:
         return renderCallFlow(value)
-    return zmlScalar(value)
+    return ymlScalar(value)
 
 
 def renderCallFlow(node):
@@ -643,7 +643,7 @@ def renderKwargValue(_key, value):
         return renderFlow(value)
     if isinstance(value, dict) and "call" in value:
         return renderCallFlow(value)
-    return zmlScalar(value)
+    return ymlScalar(value)
 
 
 def renderConvertBody(body, indent, lines):
@@ -657,7 +657,7 @@ def renderConvertBody(body, indent, lines):
             renderCallBlock(font, indent + 1, lines)
     for key in ("itemHeight", "itemWidth", "selectionEnabled", "scrollbarMode", "orientation"):
         if key in body:
-            lines.append(f"{prefix}{key}: {zmlScalar(body[key])}")
+            lines.append(f"{prefix}{key}: {ymlScalar(body[key])}")
 
 
 def renderDomainField(kind, field, indent, lines):
@@ -683,7 +683,7 @@ def renderDomainCell(cell, indent, lines):
     if "vars" in cell:
         lines.append(f"{prefix}vars:")
         for v in cell["vars"]:
-            lines.append(f'{INDENT * (indent + 1)}- {zmlScalar(v)}')
+            lines.append(f'{INDENT * (indent + 1)}- {ymlScalar(v)}')
     for key in ("itemHeight", "itemWidth", "width", "selectionEnabled", "scrollbarMode", "orientation"):
         if key in cell:
             lines.append(f"{prefix}{key}: {renderKwargValue(key, cell[key])}")
@@ -711,15 +711,15 @@ def renderDomainCell(cell, indent, lines):
         renderDomainField(kind, field, dash_indent + 2, lines)
 
 
-def zmlTag(tag):
-    """The include of the XML is the "include" of ZAML."""
+def ymlTag(tag):
+    """The include of the XML is the "include" of Mosaic."""
     return "include" if tag == "xmlinc" else tag
 
 
-def toZmlFile(filename):
+def toYmlFile(filename):
     """An include names its part without an extension."""
-    if filename.endswith(".xmlinc"):
-        return filename[: -len(".xmlinc")]
+    if filename.endswith(".xml"):
+        return filename[: -len(".xml")]
     return filename
 
 
@@ -727,8 +727,8 @@ def renderAttrs(tag, attrs, indent, lines):
     prefix = INDENT * indent
     for k, v in attrs.items():
         if tag == "xmlinc" and k == "file":
-            v = toZmlFile(v)
-        lines.append(f'{prefix}{k}: {zmlScalar(stripEval(v))}')
+            v = toYmlFile(v)
+        lines.append(f'{prefix}{k}: {ymlScalar(stripEval(v))}')
 
 
 def renderBody(tag, attrs, children, text, body_indent, lines):
@@ -748,7 +748,7 @@ def renderBody(tag, attrs, children, text, body_indent, lines):
     if tag == "convert" and text:
         template = parseConvertTemplate(text)
         if template is not None:
-            lines.append(f'{INDENT * body_indent}type: {zmlScalar(attrs.get("type", ""))}')
+            lines.append(f'{INDENT * body_indent}type: {ymlScalar(attrs.get("type", ""))}')
             lines.append(f"{INDENT * body_indent}cell:")
             renderDomainCell(toDomainCell(template), body_indent + 1, lines)
             return
@@ -757,7 +757,7 @@ def renderBody(tag, attrs, children, text, body_indent, lines):
     if text is not None:
         value = text
         if "\n" in value:
-            # A literal block scalar, not zmlScalar()'s single-line
+            # A literal block scalar, not ymlScalar()'s single-line
             # \n/\t-escaped quoted form - that form is unreadable at any
             # real size (this codebase's own raw-preserved convert bodies,
             # e.g. "COCTemplatedMultiContentEx", can run to 20+ lines) and
@@ -768,7 +768,7 @@ def renderBody(tag, attrs, children, text, body_indent, lines):
             for line in value.split("\n"):
                 lines.append(f"{block_prefix}{line}" if line else "")
         else:
-            lines.append(f'{INDENT * body_indent}text: {zmlScalar(value)}')
+            lines.append(f'{INDENT * body_indent}text: {ymlScalar(value)}')
     elif children:
         lines.append(f"{INDENT * body_indent}children:")
         dash_indent = body_indent + 1
@@ -776,11 +776,11 @@ def renderBody(tag, attrs, children, text, body_indent, lines):
             if item.comment:
                 lines.append(f"{INDENT * dash_indent}# {item.comment}")
             child_tag, child_attrs, child_children, child_text = item.value
-            lines.append(f"{INDENT * dash_indent}- {zmlTag(child_tag)}:")
+            lines.append(f"{INDENT * dash_indent}- {ymlTag(child_tag)}:")
             renderBody(child_tag, child_attrs, child_children, child_text, dash_indent + 2, lines)
 
 
-def xml2zml(text):
+def xml2yml(text):
     result = XmlParser(text).parseDocument()
     if isinstance(result, list):
         # More than one top-level sibling (see parseDocument()'s docstring)
@@ -793,28 +793,26 @@ def xml2zml(text):
             if item.comment:
                 lines.append(f"# {item.comment}")
             tag, attrs, children, text_content = item.value
-            lines.append(f"- {zmlTag(tag)}:")
+            lines.append(f"- {ymlTag(tag)}:")
             renderBody(tag, attrs, children, text_content, 2, lines)
         return "\n".join(lines) + "\n"
     tag, attrs, children, text_content = result
-    lines = [f"{zmlTag(tag)}:"]
+    lines = [f"{ymlTag(tag)}:"]
     renderBody(tag, attrs, children, text_content, 1, lines)
     return "\n".join(lines) + "\n"
 
 
 def deriveOutFile(srcinfile):
-    if srcinfile.endswith(".xmlinc"):
-        return srcinfile[: -len(".xmlinc")] + ".zmlinc"
     if srcinfile.endswith(".xml"):
-        return srcinfile[: -len(".xml")] + ".zml"
+        return srcinfile[: -len(".xml")] + ".yml"
     raise ValueError(f"cannot derive output filename from: {srcinfile}")
 
 
 def parseArgs(argv):
-    parser = argparse.ArgumentParser(prog="xml2zml.py")
-    parser.add_argument("-i", dest="srcinfile", required=True, help="source .xml/.xmlinc file")
+    parser = argparse.ArgumentParser(prog="xml2yml.py")
+    parser.add_argument("-i", dest="srcinfile", required=True, help="source .xml file")
     parser.add_argument("-o", dest="srcoutfile", default=None,
-                        help="destination .zml/.zmlinc file (default: input filename with opposite extension)")
+                        help="destination .yml file (default: the input filename with the extension .yml)")
     return parser.parse_args(argv)
 
 
@@ -827,19 +825,19 @@ def main(argv):
     if not os.path.isfile(args.srcinfile):
         # readFile() already prints the OS-level reason (e.g. "No such file
         # or directory") and returns "" rather than raising, so without this
-        # check xml2zml() would go on to parse empty text and fail with a
+        # check xml2yml() would go on to parse empty text and fail with a
         # confusing IndexError instead of stopping here.
         print(f"ERROR: source file not found: {args.srcinfile}")
         sys.exit(1)
 
     try:
-        output = xml2zml(readFile(args.srcinfile))
+        output = xml2yml(readFile(args.srcinfile))
     except XmlParseError as e:
         print(f"ERROR: {args.srcinfile}: {e}")
         sys.exit(1)
     writeFile(srcoutfile, output)
 
-    # print("xml2zml done.")
+    # print("xml2yml done.")
 
 
 if __name__ == "__main__":

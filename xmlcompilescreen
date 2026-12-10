@@ -9,8 +9,8 @@
 # itself. The skin of the plugin is compiled as xmlcompile does
 # it, except that the other screens are skipped, and only the screen(s) asked for are written to
 # $dstbase/<domain>/src/skin/<skin>/skin.xml. The screen, the bodies and parts it includes are converted from their
-# .zmlinc on demand by xmlinc. The rest of that skin.xml is not touched: it needs a full compile
-# (zmlcompile) first, and again when something else than the screen changed (the globals, ...).
+# .yml on demand by xmlinc. The rest of that skin.xml is not touched: it needs a full compile
+# (ymlcompile) first, and again when something else than the screen changed (the globals, ...).
 . "$(dirname "$0")/common"
 
 domain=$("$(dirname "$0")/getdomain" "$1")
@@ -57,22 +57,22 @@ for file in "$dstskin/"*; do
 	[ -d "$file" ] || continue
 	skin=$(basename "$file")
 
-	if [ ! -f "$srcskin/$skin/skin.xml" ] && [ ! -f "$srcskin/$skin/skin.zml" ]; then
+	if [ ! -f "$srcskin/$skin/skin.xml" ] && [ ! -f "$srcskin/$skin/skin.yml" ]; then
 		continue
 	fi
 	echo "skin: $skin"
 
 	if [ ! -f "$dstskin/$skin/skin.xml" ]; then
-		echo "no skin.xml at $dstskin/$skin: compile the skin completely first (zmlcompile)"
+		echo "no skin.xml at $dstskin/$skin: compile the skin completely first (ymlcompile)"
 		continue
 	fi
 
-	# the skin.xml of the source (generated from skin.zml) is only converted again when its source is newer;
-	# the .zmlinc of the screen and of what it includes are converted by xmlinc on demand
-	full="$srcskin/$skin/skin.zml"
+	# the skin.xml of the source (generated from skin.yml) is only converted again when its source is newer;
+	# the .yml of the screen and of what it includes are converted by xmlinc on demand
+	full="$srcskin/$skin/skin.yml"
 	if [ -f "$full" ] && { [ ! -f "$srcskin/$skin/skin.xml" ] || [ "$full" -nt "$srcskin/$skin/skin.xml" ]; }; then
 		echo "converting $full..."
-		"$scriptdir/zml2xml" "$full" "$srcskin/$skin/skin.xml"
+		"$scriptdir/yml2xml" "$full" "$srcskin/$skin/skin.xml"
 		python "$scriptdir/src/xmlpretty.py" -i "$srcskin/$skin/skin.xml" -o "$srcskin/$skin/skin.xml"
 	fi
 

@@ -2,13 +2,13 @@
 # License: GNU General Public License v3.0
 
 
-# Expands the constructs of ZAML - the "for" loop, the tables and boxes, the lists and pagers (see below) - into the
-# plain elements zml2xml.py writes as XML. This is a line-based
+# Expands the constructs of Mosaic - the "for" loop, the tables and boxes, the lists and pagers (see below) - into the
+# plain elements yml2xml.py writes as XML. This is a line-based
 # text expander, not a general-purpose implementation, deliberately -
 # it only ever needs to find one specific block shape and copy/substitute
 # its lines, so it doesn't need (and shouldn't pull in) a real parser.
 # A table is found the same way, but has to know what its cells hold:
-# its block is read with zmlparser.py's ZmlParser and written back out.
+# its block is read with ymlparser.py's YmlParser and written back out.
 #
 # Syntax:
 #   - for:
@@ -43,12 +43,12 @@
 #
 # A malformed "for" item (missing var/range/body) is left in the output
 # untouched rather than silently dropped, so a typo fails loudly further
-# down the pipeline (zml2xml/xmlinc won't recognize "for:") instead of
+# down the pipeline (yml2xml/xmlinc won't recognize "for:") instead of
 # quietly vanishing.
 #
 # TABLES
 #
-# ZAML's second construct lays elements out in rows and columns, the way the tables of the other markup languages do: the
+# Mosaic's second construct lays elements out in rows and columns, the way the tables of the other markup languages do: the
 # <table>/<tr>/<td> of HTML (colspan, rowspan, cellspacing), the column specification of LaTeX's tabular, the "*" widths of
 # XAML's Grid. The table computes where every cell is; what is in a cell is placed relative to it:
 #
@@ -155,7 +155,7 @@
 #         padding: "$list_indent,$list_indent" # around the table: "all", "left,right" or "left,right,top,bottom"
 #         fonts: ["md_body_medium"]            # by default the fonts that the fields name, in their order
 #         scrollbarMode: "showNever"           # selectionEnabled, scrollbarMode, orientation, itemWidth, border, vars:
-#                                              # the keys of the template (see zml2xml.py's fromDomainCell)
+#                                              # the keys of the template (see yml2xml.py's fromDomainCell)
 #         columns: [60, 310, "*", 32]          # the table of the row: columns, rows (by default one row, the whole
 #         spacing: "10"                        # height), spacing and body, as above; its cells hold the fields
 #         body:
@@ -171,7 +171,7 @@
 # "default" otherwise) has "items" instead of "item", a mapping of the style names to items like the one above, each with
 # its own height, table, selectionEnabled, scrollbarMode and itemWidth; "base: name" takes everything from an item above that
 # the item does not give itself (a style that differs only in selectionEnabled). The styles share one list of fonts: "fonts" of the
-# list, by default the ones their fields name. It becomes a convert with "cells" (see zml2xml.py's fromDomainCells):
+# list, by default the ones their fields name. It becomes a convert with "cells" (see yml2xml.py's fromDomainCells):
 #
 #   - list:
 #       source: "streams"
@@ -183,7 +183,7 @@
 
 
 import re
-from zmlparser import ZmlParser, Commented, HexInt, INCLUDE_TAGS
+from ymlparser import YmlParser, Commented, HexInt, INCLUDE_TAGS
 
 
 FOR_ITEM_RE = re.compile(r'^(?P<indent>[ \t]*)-\s+for:\s*$')
@@ -556,7 +556,7 @@ def unwrapItem(item):
     return next(iter(value.items()))
 
 
-# Called by layoutTable with the geometry of every table it lays out, if set (zmltables.py draws the tables with it):
+# Called by layoutTable with the geometry of every table it lays out, if set (ymltables.py draws the tables with it):
 # tableHook(table, geometry) returns the elements to add to the ones of the cells (a list of Commented). geometry is a dict:
 # x, y (the table's position), widths, heights, xs, ys (the column/row sizes and offsets, formulas), gx, gy (the spacing),
 # width, height (the whole table), cells: a list of (row, column, rowspan, colspan, x, y, w, h, cell) of the cells.
@@ -736,7 +736,7 @@ def placePager(tag, value):
     return [Commented({ptag: pbody}) for ptag, pbody in splitPager(tag, value, None, None)]
 
 
-def zmlScalar(value):
+def ymlScalar(value):
     if isinstance(value, bool):
         return "true" if value else "false"
     if value is None:
@@ -746,9 +746,9 @@ def zmlScalar(value):
     if isinstance(value, (int, float)):
         return str(value)
     if isinstance(value, list):
-        return "[" + ", ".join(zmlScalar(v.value if isinstance(v, Commented) else v) for v in value) + "]"
+        return "[" + ", ".join(ymlScalar(v.value if isinstance(v, Commented) else v) for v in value) + "]"
     if isinstance(value, dict):
-        return "{" + ", ".join(f"{k}: {zmlScalar(v)}" for k, v in value.items()) + "}"
+        return "{" + ", ".join(f"{k}: {ymlScalar(v)}" for k, v in value.items()) + "}"
     text = str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\t", "\\t").replace("\r", "\\r")
     return f'"{text}"'
 
@@ -780,7 +780,7 @@ def emitMapping(mapping, indent, out, where=None):
             out.append(f"{indent}{key}: |")
             out.extend(f"{indent}  {line}" if line else "" for line in value.split("\n"))
         else:
-            out.append(f"{indent}{key}: {zmlScalar(value)}")
+            out.append(f"{indent}{key}: {ymlScalar(value)}")
 
 
 def emitSequence(sequence, indent, out, where=None):
@@ -803,7 +803,7 @@ def emitSequence(sequence, indent, out, where=None):
             emitMapping(value, indent + "  ", out, where)
             out[start] = f"{indent}- " + out[start][len(indent) + 2:]
         else:
-            out.append(f"{indent}- {zmlScalar(value)}")
+            out.append(f"{indent}- {ymlScalar(value)}")
         if where is not None:
             where.extend([None] * (len(out) - len(where)))
             line = getattr(item, "line", None)
@@ -812,7 +812,7 @@ def emitSequence(sequence, indent, out, where=None):
                     where[k] = line
 
 
-# the keys of a list's item that are the keys of the TemplatedMultiContent cell (see zml2xml.py's fromDomainCell), not of the table
+# the keys of a list's item that are the keys of the TemplatedMultiContent cell (see yml2xml.py's fromDomainCell), not of the table
 CELL_KEYS = ("fonts", "selectionEnabled", "scrollbarMode", "orientation", "itemWidth", "border", "vars")
 LIST_ITEM_RE = re.compile(r'^(?P<indent>[ \t]*)-\s+list:\s*$')
 
@@ -879,7 +879,7 @@ def buildList(spec):
     converter = spec.pop("converter", "TemplatedMultiContent")
     listWidth = splitPair(spec["size"])[0] if "size" in spec else LIST_WIDTH   # without a size: the width of the cell that places it
     # the template needs the list of its fonts (a field refers to one by its place in it): by default the ones its fields
-    # name - zml2xml makes it from the fields itself only for fonts written as "Family;Size", not for the names of the skin
+    # name - yml2xml makes it from the fields itself only for fonts written as "Family;Size", not for the names of the skin
     if "item" in spec:
         listFonts = plainList(spec.pop("fonts", None))   # the fonts can be given to the list, as with items, or to the item
         cell, fonts = buildCell(spec.pop("item"), listWidth, "")
@@ -948,7 +948,7 @@ def expandBlocks(text, origins, itemRe, build, what, reported=None, needs=None):
             i += 1
             continue
         try:
-            parsed = ZmlParser("\n".join(block)).parseDocument()
+            parsed = YmlParser("\n".join(block)).parseDocument()
             sourceLines(parsed, origins, i)
             tag, value = unwrapItem(parsed[0])
             made = build(tag, value)
@@ -995,7 +995,7 @@ def expandLists(text, origins, reported=None):
 
 
 def expand(text, origins=None):
-    """The ZAML source text with its loops, lists, tables, boxes and pagers expanded. origins: a list that is filled with the
+    """The Mosaic source text with its loops, lists, tables, boxes and pagers expanded. origins: a list that is filled with the
     source line (counted from 1) of each line of the result - where an element of it was written, for --marks."""
     origins = [] if origins is None else origins
     origins[:] = range(1, len(text.split("\n")) + 1)

@@ -202,7 +202,7 @@ def applyEdits(screenTree, screen_w, screen_h, rects, screen_idx):
 def parseArgs(argv):
     parser = argparse.ArgumentParser(prog="svg2xml.py")
     parser.add_argument("-i", dest="src", required=True, help="SVG previously produced by xml2svg.py (possibly hand-edited)")
-    parser.add_argument("-o", dest="dst", required=True, help="output .xml/.xmlinc file")
+    parser.add_argument("-o", dest="dst", required=True, help="output .xml file")
     return parser.parse_args(argv)
 
 

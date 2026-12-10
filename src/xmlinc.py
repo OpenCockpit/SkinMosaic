@@ -11,14 +11,14 @@ import struct
 import shutil
 import sys
 import tempfile
-from FileUtils import readFile, writeFile
+from FileUtils import readFile, writeFile, isXmlPart
 
 
-# .xmlinc files are generated from their .zmlinc source and not kept in git: when the include search finds no .xmlinc, the
-# .zmlinc of that name is converted (zml2xml, then xmlpretty) into a temporary directory that is removed when this run ends.
-_generated_xmlinc = {}   # source .zmlinc path -> generated temp .xmlinc path
-markFullPath = False     # --marks: the _src of an element names the .zmlinc with its whole path (see --redundant)
-markSources = False      # xml2svg sets it: the generated .xmlinc carry _src="file:line" attributes (see zml2xml.py)
+# The .xml parts are generated from their .yml source and not kept in git: when the include search finds no .xml, the
+# .yml of that name is converted (yml2xml, then xmlpretty) into a temporary directory that is removed when this run ends.
+_generated_xmlinc = {}   # source .yml path -> generated temp .xml path
+markFullPath = False     # --marks: the _src of an element names the .yml with its whole path (see --redundant)
+markSources = False      # xml2svg sets it: the generated .xml carry _src="file:line" attributes (see yml2xml.py)
 reportOnlyAttrs = None   # xml2svg sets it: an unknown $var is only an error in these attributes (None: in all of them)
 _generated_dir = None
 
@@ -29,20 +29,20 @@ def _removeGeneratedDir():
 
 
 def generateXmlinc(xmlinc_path):
-    """Return the path of a temporary .xmlinc generated from the .zmlinc that belongs to *xmlinc_path*, or None if there
+    """Return the path of a temporary .xml generated from the .yml that belongs to *xmlinc_path*, or None if there
     is none."""
     global _generated_dir  # pylint: disable=global-statement
     base, ext = os.path.splitext(xmlinc_path)
-    if ext != ".xmlinc":
+    if ext != ".xml":
         return None
-    zml_path = base + ".zmlinc"
-    if not os.path.isfile(zml_path):
+    yml_path = base + ".yml"
+    if not os.path.isfile(yml_path):
         return None
-    key = os.path.normpath(zml_path)
+    key = os.path.normpath(yml_path)
     if key in _generated_xmlinc:
         return _generated_xmlinc[key]
 
-    from zml2xml import zml2xml    # imported here: only needed on demand
+    from yml2xml import yml2xml    # imported here: only needed on demand
     from xmlpretty import process_file
 
     if _generated_dir is None:
@@ -53,10 +53,10 @@ def generateXmlinc(xmlinc_path):
     # from different dirs (a plugin's override of a Common file) never collide
     out_dir = os.path.join(_generated_dir, str(len(_generated_xmlinc)))
     os.makedirs(out_dir)
-    out = os.path.join(out_dir, os.path.basename(base) + ".xmlinc")
-    print(f"==> generating {out} from {zml_path}")
-    mark = (os.path.normpath(zml_path) if markFullPath else os.path.basename(zml_path)) if markSources else None
-    writeFile(out, zml2xml(readFile(zml_path), False, mark))
+    out = os.path.join(out_dir, os.path.basename(base) + ".xml")
+    print(f"==> generating {out} from {yml_path}")
+    mark = (os.path.normpath(yml_path) if markFullPath else os.path.basename(yml_path)) if markSources else None
+    writeFile(out, yml2xml(readFile(yml_path), False, mark))
     process_file(out, out)
     _generated_xmlinc[key] = out
     return out
@@ -101,14 +101,14 @@ LAYOUT_POSITIONS = {"fill", "top", "bottom", "left", "right"}
 
 # Rendered line height per unit of the skin's font size: the font's own line
 # height (ascent+descent+gap, per em) times the "scale" percentage declared in
-# fonts.xmlinc (enigma2 renders at size*scale/100). Regular = DejaVuSans @89%,
+# fonts.xml (enigma2 renders at size*scale/100). Regular = DejaVuSans @89%,
 # Bold = Roboto-Bold @71%; CAID/Fixed/Console are rendered at 100%. Unknown
 # families keep the old conservative 4/3.
 FONT_LINE_HEIGHT = {"Regular": 1.036, "Bold": 0.832, "CAID": 1.104, "Fixed": 1.125, "Console": 1.201}
 FONT_LINE_HEIGHT_DEFAULT = 4.0 / 3.0
 
 # The check below prefers what the skin declares: a font family (<font name=... filename=... scale=.../> in
-# fonts.xmlinc) is rendered at size*scale/100 and its line is (ascender - descender + line gap) / unitsPerEm
+# fonts.xml) is rendered at size*scale/100 and its line is (ascender - descender + line gap) / unitsPerEm
 # of the font file high. That is read from the font file if it can be found (in the skin directories, in
 # $SKINMOSAIC_FONTS, in enigma2's data/fonts next to SkinMosaic or in /usr/share/fonts); if not, from this table
 # of the same numbers (per em), and for an unknown file the conservative default above.
@@ -163,7 +163,7 @@ class Pos():
 
 # Base color names defined by the device's own GUI skin (e.g. MetrixHD's
 # skin_base.xml) that are available to every plugin skin without being
-# declared in colors.xmlinc. Kept intentionally small - only
+# declared in colors.xml. Kept intentionally small - only
 # names actually verified to exist there, so a real typo or a color that
 # was never defined anywhere still gets flagged.
 KNOWN_BASE_COLORS = {
@@ -229,7 +229,7 @@ def isDefaultElement(tag):
 
 
 # ---------------------------------------------------------------------------
-# XML tree parser - same recursive-descent approach as xml2zml.py's
+# XML tree parser - same recursive-descent approach as xml2yml.py's
 # XmlParser (see that file for the rationale: no third-party dependency),
 # adapted for xmlinc's own needs: attribute values and text content are
 # captured raw and unescaped-only here - $var substitution and eval() are
@@ -468,7 +468,7 @@ class XMLInclude:
         self.default_rules = {}
         self.default_order = 0
         # The Summary files (the screens of the display) get no defaults: those of a main skin are not meant for them. A display skin has
-        # defaults of its own for exactly these (display_defaults.zmlinc, and not defaults.zmlinc): from its being included on, they do.
+        # defaults of its own for exactly these (display_defaults.yml, and not defaults.yml): from its being included on, they do.
         self.summary_defaults = False
         self.default_filled = {}   # (tag, rule, attribute) -> how many elements got the attribute from that rule
         # --redundant: (_src, attribute) -> [how often the element was compiled with it, how often the attribute was the same as the
@@ -476,14 +476,15 @@ class XMLInclude:
         self.redundant_report = None
         self.current_screen = "?"
         self.current_file = ""
+        self.current_is_part = False  # see isPartFile()
         self.output_size = None  # (xres, yres) of the <resolution> declared by the skin, if any
         # the output the skins are designed for, until a <resolution> says otherwise: a plugin skin has none of its
-        # own (it is merged into the skin of the box) but its windows are sized from it, see frames.zmlinc
+        # own (it is merged into the skin of the box) but its windows are sized from it, see frames.yml
         self.globals["$output_width"], self.globals["$output_height"] = "1920", "1080"
         self.frame_origin = None  # Pos of the frame (see processInclude) placed by what was just processed
         self.last_font_var = None
         # Only for debugging one screen (xmlcompilescreen): the stems (file name without extension) of the screen_*
-        # files that are compiled. The other screen_* includes of the skin are not (their .zmlinc is not even
+        # files that are compiled. The other screen_* includes of the skin are not (their .yml is not even
         # converted), see skipsScreen(). None: every screen is compiled.
         self.screen_filter = None
         # the same by the names of screens (xmlinc.py -n): a screen of that name is compiled wherever it is defined - a
@@ -513,13 +514,13 @@ class XMLInclude:
 
     def getIncFilePath(self, inc_filename):
         if not os.path.splitext(inc_filename)[1]:
-            inc_filename += ".xmlinc"
+            inc_filename += ".xml"
         print(f"inc_filename: {inc_filename}")
 
         # Same search order as always: the source dir, its parent, the common
-        # dir, its parent. In each one a real .xmlinc wins; failing that, a
-        # .zmlinc next to where it would be is converted on demand (the
-        # .xmlinc files are generated build intermediates, not kept in git).
+        # dir, its parent. In each one a real .xml wins; failing that, a
+        # .yml next to where it would be is converted on demand (the
+        # .xml files are generated build intermediates, not kept in git).
         search_dirs = (self.srcdir, os.path.dirname(self.srcdir),
                        self.cmndir, os.path.dirname(self.cmndir))
         for i, directory in enumerate(search_dirs, 1):
@@ -694,7 +695,7 @@ class XMLInclude:
         return None
 
     def fontLineHeight(self, family):
-        """The height a line of the font family needs per unit of font size: the scale of the family (fonts.xmlinc)
+        """The height a line of the font family needs per unit of font size: the scale of the family (fonts.xml)
         times the line height of its font file per em. None if the family is not declared."""
         declared = self.font_defs.get(family)
         if not declared:
@@ -709,12 +710,12 @@ class XMLInclude:
         return per_em * scale / 100.0
 
     def isPartFile(self):
-        """True while a part is processed: an included file that is not a screen_* file (see zml2xml.py's isScreenPart)."""
+        """True while a part is processed: an included file that is not a screen_* file (see yml2xml.py's isScreenPart)."""
         name = os.path.basename(self.current_file or "")
-        return name.endswith(".xmlinc") and not name.startswith("screen_")
+        return name.endswith(".xml") and self.current_is_part and not name.startswith("screen_")
 
     def partInfo(self):
-        """ " part=screenpart_X.xmlinc" while a part is processed, for a warning that names the screen that includes it."""
+        """ " part=screenpart_X.xml" while a part is processed, for a warning that names the screen that includes it."""
         return f" part={os.path.basename(self.current_file)}" if self.isPartFile() else ""
 
     def checkFonts(self, attrs):
@@ -1015,7 +1016,7 @@ class XMLInclude:
         inc_filename = self.resolveValue(attrs["file"])
 
         if self.skipsScreen(inc_filename):
-            # Decided before the file is looked up, as that would convert its .zmlinc. What the full compile would
+            # Decided before the file is looked up, as that would convert its .yml. What the full compile would
             # have left behind for the includes after this one is kept: the attributes of the <xmlinc> are globals
             # from here on (e.g. imagepath) - the size only for this include.
             print(f"==> skipping screen: {inc_filename}")
@@ -1328,12 +1329,14 @@ class XMLInclude:
         # needs to see *this* file's own path while processing its
         # elements, then the enclosing file's path again once a nested
         # include here has been fully processed and control returns to it.
-        prev_file = self.current_file
+        prev_file, prev_is_part = self.current_file, self.current_is_part
         self.current_file = afile
         self.locals.append({})
         try:
             try:
-                doc = XmlParser(readFile(afile)).parseDocument()
+                text = readFile(afile)
+                self.current_is_part = isXmlPart(text)
+                doc = XmlParser(text).parseDocument()
             except XmlParseError as e:
                 raise XmlParseError(f"{afile}: {e}") from None
             nodes = doc if isinstance(doc, list) else [doc]
@@ -1349,7 +1352,7 @@ class XMLInclude:
             return results if len(results) != 1 else results[0]
         finally:
             self.locals.pop()
-            self.current_file = prev_file
+            self.current_file, self.current_is_part = prev_file, prev_is_part
 
 
 def parseArgs(argv):
@@ -1359,7 +1362,7 @@ def parseArgs(argv):
     parser.add_argument("-d", dest="dstdir", required=True, help="destination dir")
     parser.add_argument("-c", dest="cmndir", required=True, help="common dir")
     parser.add_argument("--marks", dest="marks", action="store_true",
-                        help="the .zmlinc that are converted on the way give every element an _src=\"path:line\" (for --redundant)")
+                        help="the .yml that are converted on the way give every element an _src=\"path:line\" (for --redundant)")
     parser.add_argument("--redundant", dest="redundant", default=None, metavar="FILE",
                         help="write to FILE which attributes of the sources are the same as the defaults (needs --marks): "
                              "one line per source element and attribute: path:line, attribute, how often compiled, how often redundant")

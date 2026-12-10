@@ -2,8 +2,8 @@
 # License: GNU General Public License v3.0
 
 
-# The parser of ZAML (.zml/.zmlinc), and what the converter (zml2xml.py) and the expansion of the constructs (zmlexpand.py)
-# share. ZAML is written in the syntax of YAML, of which a skin needs only a part: block mappings and lists, flow lists and
+# The parser of Mosaic (.yml), and what the converter (yml2xml.py) and the expansion of the constructs (ymlexpand.py)
+# share. Mosaic is written in the syntax of YAML, of which a skin needs only a part: block mappings and lists, flow lists and
 # mappings, quoted and bare scalars, "|" blocks and comments on lines of their own. This is a hand-rolled parser for exactly
 # that, not a general YAML implementation, on purpose: it needs nothing beyond what ships with Python (the box has no more),
 # like xmlinc.py's own XML parser.
@@ -11,7 +11,7 @@
 # A quoted and a bare scalar both parse to a Python str: the distinction is gone after parsing.
 
 
-# The include of ZAML is "include"; the compiler knows it as <xmlinc>, the name it has always had in the XML (and that a source
+# The include of Mosaic is "include"; the compiler knows it as <xmlinc>, the name it has always had in the XML (and that a source
 # still may use).
 INCLUDE_TAGS = {"include", "xmlinc"}
 
@@ -20,9 +20,9 @@ ESCAPES = {"\\": "\\", '"': '"', "n": "\n", "t": "\t", "r": "\r"}
 
 
 def unescapeString(text):
-    """Inverse of xml2zml.py's zmlScalar(): turns \\\\, \\", \\n, \\t, \\r
+    """Inverse of xml2yml.py's ymlScalar(): turns \\\\, \\", \\n, \\t, \\r
     back into their literal characters. Without this, a quoted scalar that
-    came from multi-line source text (e.g. a <convert> body xml2zml.py
+    came from multi-line source text (e.g. a <convert> body xml2yml.py
     couldn't match to the domain schema) round-trips as a single escaped
     line but gets read back with the backslash sequences still literal,
     corrupting the reconstructed Python/XML content."""
@@ -41,7 +41,7 @@ def unescapeString(text):
 
 class HexInt(int):
     """An int parsed from a bare "0x..." scalar - carries that forward
-    so pyVal() renders it back as hex source, the inverse of xml2zml.py's
+    so pyVal() renders it back as hex source, the inverse of xml2yml.py's
     HexInt (see that file for why: preserve whichever base the original
     Python literal actually used, not a key-name guess)."""
 
@@ -57,8 +57,8 @@ class Commented:
         self.line = line
 
 
-class ZmlParser():
-    """Reads the syntax of ZAML: the part of YAML a skin needs."""
+class YmlParser():
+    """Reads the syntax of Mosaic: the part of YAML a skin needs."""
     def __init__(self, text):
         # entry = (indent, content, is_comment, rest, tabbed): indent counts the leading SPACES only; rest is the line
         # from there on, exactly as written (a tab and a "#" stay), which is what a "|" block scalar needs - the

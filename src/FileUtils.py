@@ -1,4 +1,5 @@
 import os
+import re
 import shlex
 import glob
 import subprocess
@@ -26,6 +27,16 @@ def writeFile(path, data):
             f.write(data)
     except Exception as e:
         print(f"path: {path}, exception: {e}")
+
+
+# what a complete XML document of a skin starts with, after any comments: the XML declaration or the <skin> root
+FULL_DOCUMENT_RE = re.compile(r"\s*(?:<!--.*?-->\s*)*<(?:\?xml|skin[\s/>])", re.DOTALL)
+
+
+def isXmlPart(text):
+    """True if the XML *text* is a part (a screen, a body, ...: any number of top-level elements, spliced in where it is
+    included), False if it is a complete document. Both are .xml files: the content tells them apart."""
+    return not FULL_DOCUMENT_RE.match(text)
 
 
 def deleteFile(path):

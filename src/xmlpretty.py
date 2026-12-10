@@ -8,7 +8,7 @@ import re
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 from xml.sax.saxutils import escape
-from FileUtils import readFile, writeFile
+from FileUtils import readFile, writeFile, isXmlPart
 
 
 def add_root(lines):
@@ -23,7 +23,7 @@ def remove_root(ilines):
             # minidom indented every one of these lines one level deeper
             # than it should really be, since they're technically <root>'s
             # children now - strip that one synthetic tab back off so a
-            # .xmlinc fragment's own top-level element(s) start flush at
+            # part's own top-level element(s) start flush at
             # column 0, matching how the file actually gets spliced into
             # its parent (nothing here is really nested under anything).
             olines.append(line[1:] if line.startswith("\t") else line)
@@ -33,8 +33,10 @@ def remove_root(ilines):
 
 def process_file(src_file, dst_file):
     print(f"process_file: {src_file}")
-    lines = readFile(src_file).splitlines()
-    if os.path.splitext(src_file)[1] == ".xmlinc":
+    text = readFile(src_file)
+    is_part = isXmlPart(text)
+    lines = text.splitlines()
+    if is_part:
         lines = add_root(lines)
     xml_string = "\n".join(lines)
     tree = ET.ElementTree(ET.fromstring(xml_string))
@@ -128,7 +130,7 @@ def process_file(src_file, dst_file):
         print(f"failed to process {src_file}: {e}")
         return
     lines = [line for line in xml_string.splitlines() if line.split()]
-    if os.path.splitext(src_file)[1] == ".xmlinc":
+    if is_part:
         lines = remove_root(lines)
     xml_string = "\n".join(lines)
     xml_string = xml_string.replace("&quot;", '"')
@@ -212,7 +214,7 @@ def format_var_section(text, i1, i2):
     """Reformats a leading "var": (name := expr, ...) tuple -
     TemplatedMultiContentEx's local-variable feature, e.g. this codebase's
     "COCTemplatedMultiContentEx" convert type - into one binding per line,
-    matching this codebase's own convention (also what zml2xml.py's
+    matching this codebase's own convention (also what yml2xml.py's
     renderConvertTemplate produces): "{"/the closing "),"/"template": ["
     all sit at the tag's own level +1, each binding one further unit deep.
     Uses balanced-paren scanning, not a naive comma-split, since a
