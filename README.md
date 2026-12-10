@@ -1,53 +1,19 @@
-# SkinForge - A toolset for creating and "hammering" enigma2 skins
+# SkinMosaic - Next generation Enigma2 skin design
 
-## Introduction
-An enigma2 skin is a flat xml data structure, no hierarchical includes, no macros, no relative positioning of screen elements, no high level framework, no automatic scaling... no nothing. :-)
+SkinMosaic is a skin design kit for enigma2 system and plugin skins providing:
+- **ZAML**, a high level language a skin is written in, with shared building blocks that live in one place and are reused by all plugins;
+- **an offline compiler**, `zmlcompile`, that compiles a skin into the plain, flat XML enigma2 loads.
 
-## Motivation
-So, creating and scaling skins for enigma2 is a task for someone who has killed their father and mother.
-If you have a set of plugins you probably would like to have the same look and feel across all plugins. You may also want to maintain changes of skin elements only in one spot instead of having to maintain multiple instances of the same code in several plugins.
+## The mosaic skin design concept
 
-## Objective
-I came up with an object oriented approach that sort of provides data encapsulation, inheritance, and reuse of skin elements across multiple skin screens and plugins.
-In addition the solution allows for relative positions of skin elements, and automatic scaling of skin elements or complete skins.
+A screen is not a list of pixel coordinates but a mosaic: it is cut into rows and columns, and every piece of it - a title bar, a list, a
+progress bar, a picture - sits in a cell and is placed relative to that cell. You say how the screen is divided (`rows: [65, 130, "*"]`, a
+`spacing`, a `padding`) and what goes into each cell; the compiler works out the positions. Change the height of one row or the width of
+one column and everything next to it moves along, in every screen that uses the same piece. Screens, bodies and parts are tiles of
+their own: a body gets the size of its place as `$width` and `$height` and lays itself out inside it, so the same body fits a large and a
+small screen. enigma2 sees none of this: the compiled `skin.xml` is the same flat XML with absolute positions it always loads.
 
+Refer to the wiki for detailed information.
 
-## Status
-This project is work in progress.
-
-Tools available:
-- xmlscale:
-```
-    xmlscale <scale> <input-file> <outpout-file>
-```
-- svgscale (only works on pc, as librsvg2-bin is not available on the box):
-```
-    svgscale <scale> <svg-file>
-```
-- svgscaledir (including subdirs):
-```
-    svgscaldir <scale> <dir>
-```
-
-
-## Installation
-No package available, just clone the git: "git clone git@github.com:dream-alpha/SkinForge.git"
-
-
-## Example for relative skin includes
-main file: Example.xml
-
-    <skin>
-        <screen>
-            <xmlinc name=buttons position="100,200" />
-        </screen>
-    </skin>
-
-include file: buttons.xmlinc
-
-    <ePixmap pixmap="Default-FHD/skin_default/buttons/red.svg" position="0,0" size="300,70" />
-    <ePixmap pixmap="Default-FHD/skin_default/buttons/green.svg" position="300,0" size="300,70" />
-    <ePixmap pixmap="Default-FHD/skin_default/buttons/yellow.svg" position="600,0" size="300,70" />
-    <ePixmap pixmap="Default-FHD/skin_default/buttons/blue.svg" position="900,0" size="300,70" />
-
-The position of the red button will be: "100,200", the position of the green button will be "400,200".
+## Wiki
+- https://github.com/OpenCockpit/SkinMosaic/wiki

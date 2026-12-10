@@ -1,0 +1,59 @@
+#!/bin/bash
+# zmlcompile <domain> [srcbase] [dstbase] [cmnbase]
+# Compiles the skins of a domain from their ZAML sources:
+#   1. skin.zml -> skin.xml (zml2xmldomain), on every build
+#   2. xmlinc compiles skin.xml into the rel tree; the .xmlinc it includes are generated on demand from the .zmlinc
+#      (as zml2xml does it) - in the plugin's tree and in Common
+. "$(dirname "$0")/common"
+
+domain=$("$(dirname "$0")/getdomain" "$1")
+if [ -z "$domain" ]; then
+	echo no valid domain specified
+	exit 1
+fi
+echo "Domain: $domain"
+
+srcbase="${2:-$GIT_DEV}"
+dstbase="${3:-$GIT_REL}"
+cmnbase="${4:-$GIT_DEV}"
+srcroot=$srcbase/$domain
+dstroot=$dstbase/$domain
+srcskin=$srcroot/src/skin
+dstskin=$dstroot/src/skin
+cmnroot=$cmnbase/Common
+cmnskin=$cmnroot/src/skin
+
+scriptdir=$(dirname "$0")
+
+if [ ! -d "$dstskin" ]; then
+	echo "Error: $dstskin does not exist"
+	exit 1
+fi
+
+for file in "$dstskin/"*; do
+	[ -d "$file" ] || continue
+	skin=$(basename "$file")
+
+	# a skin is the plugin's own source: skin.xml, or the skin.zml it is generated from (a source tree of a ZAML based
+	# plugin need not keep the generated skin.xml)
+	if [ ! -f "$srcskin/$skin/skin.xml" ] && [ ! -f "$srcskin/$skin/skin.zml" ]; then
+		echo "skin: $skin: no skin.xml or skin.zml in $srcskin/$skin, skipping"
+		continue
+	fi
+	echo "skin: $skin"
+
+	# convert the full documents (skin.zml -> skin.xml) on every build: an old skin.xml must never be compiled, and neither git
+	# nor the file times tell reliably whether it is old. The includes are not converted here, xmlinc does that on demand.
+	(cd "$srcroot" && "$scriptdir/zml2xmldomain" . "$skin" "$srcbase") || exit 1
+	(cd "$srcroot" && "$scriptdir/xmlprettydomain" . "$skin" "$srcbase")
+
+	# compile the xml source
+	if [ -f "$srcskin/$skin/skin.xml" ]; then
+		echo "compiling $dstskin/$skin/skin.xml..."
+		"$scriptdir/xmlinc" "$srcskin/$skin/skin.xml" "$dstskin/$skin/skin.xml" "$dstskin/$skin" "$cmnskin/$skin"
+		sed -i 's/%PLUGIN%/'$domain'/g' "$dstskin/$skin/skin.xml"
+		"$scriptdir/xmlpretty" "$dstskin/$skin/skin.xml" "$dstskin/$skin/skin.xml"
+	else
+		echo "no skin.xml at $dstskin/$skin, skipping compile"
+	fi
+done

@@ -1,0 +1,84 @@
+#!/bin/bash
+# Compiles one screen and puts the result into the skin.xml of the last full build, in place of the screen of the same
+# name: for debugging a screen without compiling all the others.
+#
+#   xmlcompilescreen <domain> <screen_file | screen name> [srcbase] [dstbase] [cmnbase]
+#
+# <screen_file> is the name of a screen_* file, with or without extension and path: its screen(s). A screen name (not
+# screen_...) is the screen of that name, wherever the skin defines it: a screen_<name> file or a screen of the skin
+# itself. The skin of the plugin is compiled as xmlcompile does
+# it, except that the other screens are skipped, and only the screen(s) asked for are written to
+# $dstbase/<domain>/src/skin/<skin>/skin.xml. The screen, the bodies and parts it includes are converted from their
+# .zmlinc on demand by xmlinc. The rest of that skin.xml is not touched: it needs a full compile
+# (zmlcompile) first, and again when something else than the screen changed (the globals, ...).
+. "$(dirname "$0")/common"
+
+domain=$("$(dirname "$0")/getdomain" "$1")
+if [ -z "$domain" ]; then
+	echo no valid domain specified
+	exit 1
+fi
+echo "Domain: $domain"
+
+screen=$(basename "$2")
+screen="${screen%.*}"
+if [ -z "$screen" ]; then
+	echo "Usage: $0 <domain> <screen_file | screen name> [srcbase] [dstbase] [cmnbase]"
+	exit 1
+fi
+if [[ $screen == screen_* ]]; then
+	select=(-s "$screen")
+else
+	select=(-n "$screen")
+fi
+echo "Screen: $screen"
+
+srcbase="${3:-$GIT_DEV}"
+dstbase="${4:-$GIT_REL}"
+cmnbase="${5:-$GIT_DEV}"
+srcroot=$srcbase/$domain
+dstroot=$dstbase/$domain
+srcskin=$srcroot/src/skin
+dstskin=$dstroot/src/skin
+cmnroot=$cmnbase/Common
+cmnskin=$cmnroot/src/skin
+
+scriptdir=$(dirname "$0")
+
+if [ ! -d "$dstskin" ]; then
+	echo "Error: $dstskin does not exist"
+	exit 1
+fi
+
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+
+for file in "$dstskin/"*; do
+	[ -d "$file" ] || continue
+	skin=$(basename "$file")
+
+	if [ ! -f "$srcskin/$skin/skin.xml" ] && [ ! -f "$srcskin/$skin/skin.zml" ]; then
+		continue
+	fi
+	echo "skin: $skin"
+
+	if [ ! -f "$dstskin/$skin/skin.xml" ]; then
+		echo "no skin.xml at $dstskin/$skin: compile the skin completely first (zmlcompile)"
+		continue
+	fi
+
+	# the skin.xml of the source (generated from skin.zml) is only converted again when its source is newer;
+	# the .zmlinc of the screen and of what it includes are converted by xmlinc on demand
+	full="$srcskin/$skin/skin.zml"
+	if [ -f "$full" ] && { [ ! -f "$srcskin/$skin/skin.xml" ] || [ "$full" -nt "$srcskin/$skin/skin.xml" ]; }; then
+		echo "converting $full..."
+		"$scriptdir/zml2xml" "$full" "$srcskin/$skin/skin.xml"
+		python "$scriptdir/src/xmlpretty.py" -i "$srcskin/$skin/skin.xml" -o "$srcskin/$skin/skin.xml"
+	fi
+
+	echo "compiling $screen of $srcskin/$skin/skin.xml..."
+	python "$scriptdir/src/xmlinc.py" -i "$srcskin/$skin/skin.xml" -o "$tmp" -d "$dstskin/$skin" -c "$cmnskin/$skin" "${select[@]}"
+	sed -i 's/%PLUGIN%/'$domain'/g' "$tmp"
+	python "$scriptdir/src/xmlpretty.py" -i "$tmp" -o "$tmp"
+	python "$scriptdir/src/xmlscreen.py" -i "$tmp" -o "$dstskin/$skin/skin.xml"
+done
