@@ -1,0 +1,12 @@
+#!/bin/bash
+srcinfile="$1"
+srcoutfile="$2"
+dstdir="$3"
+cmndir="$4"
+
+# the destination dir and the common dir are the dir of the source file when they are not given
+if [ -z "$1" ] || [ -z "$2" ]; then
+	echo "Usage: $0 <source file> <destination file> [<destination dir> [<common dir>]]"
+else
+	python "$(dirname "$0")"/src/xmlinc.py -i "$srcinfile" -o "$srcoutfile" ${dstdir:+-d "$dstdir"} ${cmndir:+-c "$cmndir"}
+fi

@@ -1,0 +1,14 @@
+#!/bin/bash
+# ymlrender <skin.yml | skin dir | compiled skin.xml> <screen> [<screen> ...] [-o out.png] [--bg scene|busy|dark|bright|none|FILE]
+#           [--data fixture.json] [--stress] [--scale N] [--tree] [--keep] [-c commondir] [--res dir]
+# ymlrender <skin> --lint [<screen> ...] [--level error|warn|info] [--grid N] [--contrast R] [-o out.png]
+# ymlrender <skin> <screen> ... --diff [REV] [--to REV] [--all] [-o out.png]
+# ymlrender <skin> <screen> ... --table [--grid N] [-o out.png]
+# Draws screens of a Mosaic skin as a picture and prints what is wrong with their layout: a text that does not fit its
+# widget, a text over another one, a hard to read text color, a widget reaching out of the screen, a color or font the skin
+# does not define - each with the .yml file and line. With --lint the screens (all, if none is named) are only checked, and the
+# exit code is 1 if there is an error or a warning. With --diff the screens are drawn as they were in a git revision and as they are now,
+# with what changed marked, which widgets changed, and the findings that are new or gone. With --table the screen is shown as the
+# table it makes: rows, columns and the gaps between them as a Mosaic spec, drawn over the screen.
+# The skin is compiled on the fly, only the screens asked for. See the head of src/ymlrender.py.
+exec python "$(dirname "$0")/src/ymlrender.py" "$@"
