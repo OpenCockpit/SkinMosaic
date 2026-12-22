@@ -3,6 +3,8 @@
 SkinMosaic is a skin design kit for enigma2 system and plugin skins providing:
 - **Mosaic**, a high level language a skin is written in, with shared building blocks that live in one place and are reused by all plugins;
 - **an offline compiler**, `ymlcompile`, that compiles a skin into the plain, flat XML enigma2 loads.
+- **`ymlhtml`** (prototype), that turns the screens of a skin into HTML: a page of its own to look at (`ymlhtml skin.yml Setup -o dir`), or with `--live` the
+  screens of the whole skin as files that a page which knows the receiver fills with what the box shows (WebRemoteCockpit).
 
 ## The mosaic skin design concept
 
