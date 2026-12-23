@@ -646,7 +646,7 @@ class XMLInclude:
         that's already nicely multi-line (e.g. after an earlier xmlpretty
         run) should stay that way once spliced into the compiled skin.xml -
         xmlpretty's own reformatting handles either already-multi-line or
-        single-line input fine for a recognized TemplatedMultiContent(Ex)
+        single-line input fine for a recognized TemplatedMultiContent
         body (it rebuilds structure from scratch), but for a convert type
         it doesn't recognize (raw passthrough) it can only re-indent
         existing lines, not rebuild missing structure - so flattening here

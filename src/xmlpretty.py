@@ -80,11 +80,11 @@ def process_file(src_file, dst_file):
         # tags on separate lines from its siblings, but collapses its text
         # content onto the same line as those tags (e.g. <convert type="...">
         # {...}</convert> all glued together) - true for every <convert>
-        # tag, not just the TemplatedMultiContent(Ex) ones the next pass
+        # tag, not just the TemplatedMultiContent ones the next pass
         # fully reformats the body of. Break those three pieces back onto
         # their own lines first for any dict-bodied convert (starts with
         # "{"), so a type that pass doesn't recognize (e.g. this codebase's
-        # "COCTemplatedMultiContentEx") still ends up with </convert> on its
+        # one with a "var" section) still ends up with </convert> on its
         # own line instead of glued onto the body's closing brace. A plain
         # string-bodied convert (ClockToText, ServiceTime, ...) is always
         # written single-line in this codebase - skip those, or this would
@@ -117,7 +117,7 @@ def process_file(src_file, dst_file):
             flags=re.DOTALL
         )
         xml_string = re.sub(
-            r'\n([ \t]*)(<convert[^>]*type="[A-Za-z]*TemplatedMultiContent(?:Ex)?"[^>]*>)(.*?)(</convert>)',
+            r'\n([ \t]*)(<convert[^>]*type="[A-Za-z]*TemplatedMultiContent\w*"[^>]*>)(.*?)(</convert>)',
             lambda m: (
                 "\n" + m.group(1) + m.group(2) + "\n" +
                 format_multicontent(m.group(3), m.group(1)) + "\n" +
@@ -212,8 +212,7 @@ TEMPLATE_OPEN_RE = re.compile(r'\s*"template":\s*\[\s*')
 
 def format_var_section(text, i1, i2):
     """Reformats a leading "var": (name := expr, ...) tuple -
-    TemplatedMultiContentEx's local-variable feature, e.g. this codebase's
-    "COCTemplatedMultiContentEx" convert type - into one binding per line,
+    the local variables of a TemplatedMultiContent template - into one binding per line,
     matching this codebase's own convention (also what yml2xml.py's
     renderConvertTemplate produces): "{"/the closing "),"/"template": ["
     all sit at the tag's own level +1, each binding one further unit deep.
@@ -222,7 +221,7 @@ def format_var_section(text, i1, i2):
     A no-op (returns text unchanged) when there's no leading "var" section
     at all, or its shape isn't exactly this (immediately followed by
     "template": [ once the tuple closes) - so an ordinary
-    TemplatedMultiContent(Ex) body without one is entirely untouched here,
+    TemplatedMultiContent body without one is entirely untouched here,
     left to the caller's own "{"..."template": [ handling instead."""
     m = VAR_OPEN_RE.match(text)
     if not m:

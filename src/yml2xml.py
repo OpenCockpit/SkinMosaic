@@ -13,7 +13,7 @@
 #   - a comment on a sequence item is emitted as <!-- comment --> immediately
 #     before that item.
 #   - SPECIAL CASE: a "convert" node holding a "cell" key (rather than plain
-#     text/children) is a TemplatedMultiContent(Ex) template in the domain-
+#     text/children) is a TemplatedMultiContent template in the domain-
 #     level schema documented in SkinMosaic/README.md and xml2yml.py's module
 #     docstring - fromDomainCell() expands its text/icon/progress/raw fields
 #     back into the {template, fonts, itemHeight, ...} shape described next,
@@ -153,7 +153,7 @@ def wrapEval(value, attr=None):
     coordinate attribute (*attr* in COORD_ATTRS), if it is arithmetic on
     literals alone (e.g. "55+7%5*370"). A segment that already holds an
     eval( is left as written. A plain "$FR_big" (substitution, no eval needed),
-    TemplatedMultiContentEx's "e"/"c" grid math (no $ at all, evaluated
+    A template's "e"/"c" grid math (no $ at all, evaluated
     separately inside <convert> blocks), and a $var embedded in a literal
     with no arithmetic at all (e.g. name="picon$index", a plain per-cell
     substitution real skins use - see this module's docstring) all pass
@@ -204,7 +204,7 @@ def pyVal(value, raw=False):
         return pyCall(value)  # nested call as a value, e.g. MultiContentTemplateColor(24)
     if isinstance(value, list):
         # pos=/size= tuples: every MultiContentEntry* factory takes numeric
-        # pairs here, so a string element is always a TemplatedMultiContentEx
+        # pairs here, so a string element is always a template
         # "e"/"c" expression (e.g. "e - 485"), never literal string data -
         # always raw, unlike a bare kwarg value where raw is key-dependent.
         # No space after the comma: unlike the kwargs-level comma spacing
@@ -328,7 +328,7 @@ def unwrapField(item):
 
 
 def toIntOrExpr(s):
-    """A pos=/size= element is either a plain int or (TemplatedMultiContentEx
+    """A pos=/size= element is either a plain int or (template
     grid math / a cell.vars-bound name, e.g. "hspace//2") a raw Python
     expression - same distinction pyVal(v, raw=True) already renders
     (plain repr vs. verbatim text), so parse the same way in reverse:
@@ -460,6 +460,10 @@ def internFonts(cell):
     return fonts, index
 
 
+# the keys of a "rect" field that MultiContentEntryText names differently
+RECT_TEXT_KEYS = {"backgroundColor": "backcolor", "backgroundColorSelected": "backcolor_sel", "borderWidth": "border_width", "borderColor": "border_color"}
+
+
 def fromDomainField(kind, field, font_index):
     if kind == "raw":
         kwargs = field.get("kwargs")
@@ -495,11 +499,14 @@ def fromDomainField(kind, field, font_index):
         return {"call": call, "kwargs": kwargs}
 
     if kind == "rect":
-        kwargs = {"pos": pos, "size": size}
+        # an empty text with a background: TemplatedMultiContent has no MultiContentEntryRectangle
+        if "borderColorSelected" in field:
+            raise ValueError("a rect field can not have a borderColorSelected")
+        kwargs = {"pos": pos, "size": size, "text": ""}
         for k in RECT_FIELD_KEYS:
             if k in field:
-                kwargs[k] = field[k]
-        return {"call": "MultiContentEntryRectangle", "kwargs": kwargs}
+                kwargs[RECT_TEXT_KEYS.get(k, k)] = field[k]
+        return {"call": "MultiContentEntryText", "kwargs": kwargs}
 
     if kind == "progress":
         kwargs = {"pos": pos, "size": size, "percent": field["value"]}
@@ -690,9 +697,8 @@ def renderNode(tag, body, level, lines, mark=None, line=None, in_defaults=False)
             renderNode(child_tag, child_body, level + 1, lines, mark, item.line if isinstance(item, Commented) else None, in_defaults)
         lines.append(f"{prefix}</{tag}>")
     elif tag == "convert" and text is not None and "\n" in text:
-        # A convert type parseConvertTemplate() didn't recognize (e.g. this
-        # codebase's "COCTemplatedMultiContentEx", which has its own "var"
-        # key) falls all the way back to preserving its original body as one
+        # A convert type parseConvertTemplate() didn't recognize (e.g. a
+        # template with a "var" key that is not parsed) falls all the way back to preserving its original body as one
         # opaque text blob - but that body is itself multi-line, so it needs
         # the same tag/body/closing-tag line-splitting the domain-schema
         # branch above gets, not glued onto <convert>/</convert> like a

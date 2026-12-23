@@ -287,7 +287,7 @@ FORMULA_OP_RE = re.compile(r"\s*([+\-*/|])\s*")
 def compactFormula(text):
     """ast.unparse() always spaces binary operators (e.g. "e - 350",
     "RT_HALIGN_LEFT | RT_VALIGN_CENTER"), but every hand-written
-    TemplatedMultiContentEx grid-math formula and flags OR-chain in this
+    template grid-math formula and flags OR-chain in this
     codebase is written compact ("e-350", "RT_HALIGN_LEFT|RT_VALIGN_CENTER")
     - strip that spacing back out so the round trip doesn't introduce diff
     noise."""
@@ -350,7 +350,7 @@ def parseVarTuple(node):
 
 def parseConvertTemplate(text):
     """Returns a dict body (var/fonts/template/itemHeight/...) if `text` is
-    a TemplatedMultiContent(Ex) dict literal, else None (plain text
+    a TemplatedMultiContent dict literal, else None (plain text
     convert)."""
     text = text.strip()   # a body kept as written starts with its own indentation
     try:
@@ -760,7 +760,7 @@ def renderBody(tag, attrs, children, text, body_indent, lines):
             # A literal block scalar, not ymlScalar()'s single-line
             # \n/\t-escaped quoted form - that form is unreadable at any
             # real size (this codebase's own raw-preserved convert bodies,
-            # e.g. "COCTemplatedMultiContentEx", can run to 20+ lines) and
+            # e.g. a template that is not parsed, can run to 20+ lines) and
             # needs no escaping at all here since "|" preserves content
             # literally, quotes included.
             lines.append(f"{INDENT * body_indent}text: |")

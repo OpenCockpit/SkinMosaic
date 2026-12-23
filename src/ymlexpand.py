@@ -109,10 +109,10 @@
 #   - a table in a cell is placed the same way, and without width/height it gets the size of the cell.
 # Elements that are not drawn (global, param, convert, ...) are left as they are.
 #
-# A table can also lay out the fields of a TemplatedMultiContent(Ex) template (the "fields" of a convert's "cell"): its
+# A table can also lay out the fields of a TemplatedMultiContent template (the "fields" of a convert's "cell"): its
 # cells then hold text/icon/progress fields, which get their position and size like an element (a "raw" field is left as
 # it is). Note that "e"/"c" in such a field are the table's (from the end/middle of the table cell), not the ones of
-# TemplatedMultiContentEx, and a formula that is not plain numbers is evaluated by Python when the list is drawn, where
+# the converter, and a formula that is not plain numbers is evaluated by Python when the list is drawn, where
 # "/" gives a float, which a position or size of a template must not be: the table divides with "//", and a formula of
 # your own in a template should too.
 #
@@ -156,10 +156,10 @@
 #       position: "0,261"
 #       size: "$width,7*$list_item_height"
 #       itemCornerRadius: "$radius_item"
-#       converter: "TemplatedMultiContent"     # the default; or COCTemplatedMultiContentEx, ...
+#       converter: "TemplatedMultiContent"     # the default; or another converter's name
 #       item:
 #         height: "$list_item_height"          # the height of a row (the itemHeight of the template), needed
-#         width: "$width"                      # the width of a row: by default the width of the list's size, or - a list in the cell
+#         width: "$width"                      # the width of a row ("e", "e-8", "50%": of the width of the list): by default the width of the list's size, or - a list in the cell
 #                                              # of a table, without a size - the width of the cell (and its height a whole number of rows)
 #         padding: "$list_indent,$list_indent" # around the table: "all", "left,right" or "left,right,top,bottom"
 #         fonts: ["md_body_medium"]            # by default the fonts that the fields name, in their order
@@ -459,7 +459,8 @@ def cellPosComponent(comp, origin, cell, size):
 
 
 # The width of a list without a size is not known when its rows are made (the table of a row needs it for its "*" columns): the
-# rows are made with this variable as the width, which the cell that places the list replaces by its own width (substituteListWidth).
+# rows are made with this variable as the width, which the cell that places the list replaces by the width of the list (substituteListWidth).
+# The same for a list with a width like "e", which depends on the cell.
 # A list that no cell places is left with it: the compiler reports it as a variable that is not defined.
 LIST_WIDTH = "$__list_width"
 
@@ -537,6 +538,7 @@ def placeInCell(tag, body, x, y, w, h, align=None):
         else:
             sh = cellSizeComponent(b, h)
         body["size"] = f"{sw},{sh}"
+        body = substituteListWidth(body, sw)
     elif tag not in INCLUDE_TAGS:
         sw, sh = w, h
         rows = listItemHeight(tag, body)
@@ -895,6 +897,8 @@ def buildCell(item, listWidth, name):
         raise TableError(f"the item {name} of the list needs a height (the height of a row)")
     height = str(item.pop("height"))
     width = item.pop("width", listWidth)
+    if width is not None:
+        width = cellSizeComponent(width, listWidth)   # "e" is the width of the list: TemplatedMultiContent has no "e"
     left, right, top, bottom = padding4(item.pop("padding", None))
     cell = {"itemHeight": int(height) if re.fullmatch(r"[0-9]+", height) else height}
     for key in CELL_KEYS:
@@ -919,7 +923,10 @@ def buildList(spec):
         raise TableError("a list needs an item, or items (a mapping of styles to items)")
     spec = dict(spec)
     converter = spec.pop("converter", "TemplatedMultiContent")
-    listWidth = splitPair(spec["size"])[0] if "size" in spec else LIST_WIDTH   # without a size: the width of the cell that places it
+    # without a size: the width of the cell that places it. A width that depends on the cell ("e", "e-8", "50%") is only known there too
+    listWidth = splitPair(spec["size"])[0] if "size" in spec else LIST_WIDTH
+    if cellSizeComponent(listWidth, LIST_WIDTH) != listWidth:
+        listWidth = LIST_WIDTH
     # the template needs the list of its fonts (a field refers to one by its place in it): by default the ones its fields
     # name - yml2xml makes it from the fields itself only for fonts written as "Family;Size", not for the names of the skin
     if "item" in spec:
