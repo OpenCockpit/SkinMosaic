@@ -1,0 +1,20 @@
+#!/bin/bash
+# yml2xml <.yml file> [dst .xml file]
+# Converts a Mosaic source to the XML of the compiler (X.yml -> X.xml), with its loops, tables, boxes,
+# lists and pagers expanded. With no dst the result is written next to the source. Its variables and includes are left
+# for xmlinc.
+scriptdir="$(dirname "$0")"
+usage="$0 <.yml file> [dst .xml file]"
+src="$1"
+if [ -z "$src" ] || [ ! -f "$src" ]; then
+	echo "$usage"
+	exit 1
+fi
+if [ "${src##*.}" != yml ]; then
+	echo "$0: '$src' is not a .yml file"
+	exit 1
+fi
+dst="${2:-${src%.*}.xml}"
+
+python "$scriptdir"/src/yml2xml.py -i "$src" -o "$dst" || exit 1
+echo "yml2xml: $src -> $dst"

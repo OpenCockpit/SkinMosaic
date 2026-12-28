@@ -1,0 +1,6 @@
+#!/bin/bash
+# ymlhtml <skin.yml | skin dir | compiled skin.xml> <screen> [<screen> ...] [-o outdir] [--data fixture.json] [-c commondir] [--res dir]
+# PROTOTYPE. Turns screens of a Mosaic skin into HTML: an index.html and a res/ folder with the fonts and pictures. Every widget is a
+# placed <div> with the colors, radii, gradients, fonts and text alignment of the skin, named by data-name; the page can be filled
+# (Mosaic.set / Mosaic.list / Mosaic.value) and driven with the cursor keys and the mouse. See the head of src/ymlhtml.py.
+exec python "$(dirname "$0")/src/ymlhtml.py" "$@"
