@@ -63,9 +63,6 @@ def generateXmlinc(xmlinc_path):
     return out
 
 
-ANCHOR_RE = re.compile(r"^([ec])([+-]\d+)?$")
-
-
 def toInt(s):
     try:
         i = int(s)
@@ -84,13 +81,7 @@ def addMix(v1, v2):
     else:
         return v1 + v2
     if v1 == 0 or v2 == 0:
-        return r  # a zero offset leaves a symbolic position (center, e-58, ...) untouched
-    num = v2 if isinstance(v1, str) else v1
-    m = ANCHOR_RE.match(r)
-    if m and isinstance(num, int):
-        # "e" (end of parent) / "c" (center) anchors take an offset as e+N / e-N
-        total = int(m.group(2) or 0) + num
-        return m.group(1) + (f"{total:+d}" if total else "")
+        return r  # a zero offset leaves a symbolic position (center, ...) untouched
     print(f"==> addMix: ERROR: cannot add non-numeric position values {v1!r} + {v2!r}, keeping {r!r}")
     return r
 
@@ -1367,7 +1358,7 @@ class XMLInclude:
         new_attrs = {}
         for key, value in node.attrs.items():
             if node.tag == "screen" and key == "position" and self.output_size:
-                # a screen is placed on the output, so e/c-style formulas in its own position
+                # a screen is placed on the output, so formulas with the size of the screen in its own position
                 # refer to the output size, not to the size of the screen being placed
                 value = self.resolveInOutputSize(value)
             else:

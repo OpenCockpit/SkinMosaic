@@ -153,7 +153,7 @@ def wrapEval(value, attr=None):
     coordinate attribute (*attr* in COORD_ATTRS), if it is arithmetic on
     literals alone (e.g. "55+7%5*370"). A segment that already holds an
     eval( is left as written. A plain "$FR_big" (substitution, no eval needed),
-    A template's "e"/"c" grid math (no $ at all, evaluated
+    A template's math with the names of its vars (no $ at all, evaluated
     separately inside <convert> blocks), and a $var embedded in a literal
     with no arithmetic at all (e.g. name="picon$index", a plain per-cell
     substitution real skins use - see this module's docstring) all pass
@@ -205,7 +205,7 @@ def pyVal(value, raw=False):
     if isinstance(value, list):
         # pos=/size= tuples: every MultiContentEntry* factory takes numeric
         # pairs here, so a string element is always a template
-        # "e"/"c" expression (e.g. "e - 485"), never literal string data -
+        # expression (e.g. "x1 + 10", x1 being one of its vars), never literal string data -
         # always raw, unlike a bare kwarg value where raw is key-dependent.
         # No space after the comma: unlike the kwargs-level comma spacing
         # (which does match hand-written sources like TVMagazineCockpit's

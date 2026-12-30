@@ -285,10 +285,10 @@ FORMULA_OP_RE = re.compile(r"\s*([+\-*/|])\s*")
 
 
 def compactFormula(text):
-    """ast.unparse() always spaces binary operators (e.g. "e - 350",
+    """ast.unparse() always spaces binary operators (e.g. "x1 + 10",
     "RT_HALIGN_LEFT | RT_VALIGN_CENTER"), but every hand-written
     template grid-math formula and flags OR-chain in this
-    codebase is written compact ("e-350", "RT_HALIGN_LEFT|RT_VALIGN_CENTER")
+    codebase is written compact ("x1+10", "RT_HALIGN_LEFT|RT_VALIGN_CENTER")
     - strip that spacing back out so the round trip doesn't introduce diff
     noise."""
     return FORMULA_OP_RE.sub(r"\1", text)
@@ -324,7 +324,7 @@ def exprToValue(node, text=None):
         return [exprToValue(e, text) for e in node.elts]
     if isinstance(node, ast.Name):
         return RawExpr(node.id)
-    return RawExpr(compactFormula(ast.unparse(node)))  # e.g. flags OR-chains, "e-485" grid math
+    return RawExpr(compactFormula(ast.unparse(node)))  # e.g. flags OR-chains, "x1+10" grid math
 
 
 def parseVarTuple(node):

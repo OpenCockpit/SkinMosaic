@@ -79,7 +79,7 @@
 #                   - widget:
 #                       name: "info"
 #                       position: "center,4"
-#                       size: "200,e-8"
+#                       size: "200,100%-8"
 #         - row:
 #             - cell: {}             # an empty cell
 #
@@ -91,27 +91,29 @@
 #     where the cell's halign / valign put it ("left", "center", "right" and "top", "center", "bottom": by the size of the
 #     element, so they only matter for an element that is smaller than the cell). An element with a position of its own is
 #     not moved by the alignment.
-#     A coordinate can also be "center" (centered in the cell, by the size of the element), "e" or "e-8" (from the end
-#     of the cell: its width or height, minus 8), "c" or "c+4" (from its middle) - enigma2's own position keywords,
-#     resolved against the cell. "center" alone centers in both directions.
-#   - size "w,h": a coordinate can be "e"/"e-8" (the width or height of the cell, minus 8) or "50%" of it; without a
+#     A coordinate can also be "center" (centered in the cell, by the size of the element; "center" alone centers in both
+#     directions) or use the width and height of the cell, "$cwidth" and "$cheight": "$cwidth-100,0" is 100 before the right end
+#     of the cell, "$cwidth//2+4" 4 behind its middle. enigma2's own keywords "e" (the end) and "c" (the
+#     middle) are an error, in a cell and outside of one ("$width-100" there).
+#   - size "w,h": a coordinate can be "100%"/"100%-8" (the width or height of the cell, minus 8) or "50%" of it, or a
+#     formula with "$cwidth" and "$cheight", the width and height of the cell ("$cwidth//3-4"); without a
 #     size an element fills the cell. So does an <xmlinc> of a part (screenpart_*, or a file named by a variable); its
-#     width and height params are written like a size: "e" (the size of the cell), "e-8", "50%". A part can declare the two
+#     width and height params are written like a size: "100%" (the size of the cell), "100%-8", "50%". A part can declare the two
 #     as one, param {name: "size"}: it still uses $width and $height, and an include gives size or the two.
 #     A table, box or include of a part that is in no cell and is given no width or height has that of the screen or part
 #     it is in ($width, $height). $size is the two as one, "$width,$height", in every screen and part (also in a cell, where
 #     it is still the size of the screen or part, not of the cell).
 #     A list (a "list" below, or a widget with an itemHeight) without a size fills the width of the cell, and its height
 #     rounded down to a whole number of rows (the itemHeight): no half row at the bottom. A list that is to have the whole
-#     height of the cell anyway is given the size "e,e"; a list that is to show a number of rows (7*$list_item_height) is given
-#     that size, or its cell that height. A list that is narrower than the cell has the size "e-175,fit": the width as given,
+#     height of the cell anyway is given the size "100%,100%"; a list that is to show a number of rows (7*$list_item_height) is given
+#     that size, or its cell that height. A list that is narrower than the cell has the size "100%-175,fit": the width as given,
 #     the height fitted.
 #   - a table in a cell is placed the same way, and without width/height it gets the size of the cell.
 # Elements that are not drawn (global, param, convert, ...) are left as they are.
 #
 # A table can also lay out the fields of a TemplatedMultiContent template (the "fields" of a convert's "cell"): its
 # cells then hold text/icon/progress fields, which get their position and size like an element (a "raw" field is left as
-# it is). Note that "e"/"c" in such a field are the table's (from the end/middle of the table cell), not the ones of
+# it is). Note that "$cwidth"/"$cheight" in such a field are the size of the table cell, not names of
 # the converter, and a formula that is not plain numbers is evaluated by Python when the list is drawn, where
 # "/" gives a float, which a position or size of a template must not be: the table divides with "//", and a formula of
 # your own in a template should too.
@@ -159,7 +161,7 @@
 #       converter: "TemplatedMultiContent"     # the default; or another converter's name
 #       item:
 #         height: "$list_item_height"          # the height of a row (the itemHeight of the template), needed
-#         width: "$width"                      # the width of a row ("e", "e-8", "50%": of the width of the list): by default the width of the list's size, or - a list in the cell
+#         width: "$width"                      # the width of a row ("100%", "100%-8", "50%": of the width of the list): by default the width of the list's size, or - a list in the cell
 #                                              # of a table, without a size - the width of the cell (and its height a whole number of rows)
 #         padding: "$list_indent,$list_indent" # around the table: "all", "left,right" or "left,right,top,bottom"
 #         fonts: ["md_body_medium"]            # by default the fonts that the fields name, in their order
@@ -430,14 +432,54 @@ def offsets(sizes, gap):
     return [plus(*sizes[:i], *([f"{i}*{term(gap)}"] if i and str(gap) != "0" else [])) for i in range(len(sizes))]
 
 
-def cellSizeComponent(comp, cell):
-    """A size coordinate of an element in a cell: "e"/"e-8" from the size of the cell, "50%" of it, else as it is."""
-    comp = str(comp).strip()
-    if comp.startswith("e") and (len(comp) == 1 or comp[1] in "+-"):
-        return plus(cell, comp[1:])
-    m = re.fullmatch(r'(\d+(?:\.\d+)?)%', comp)
+# the names of the width and the height of the cell, in the position and size (width, height) of what the cell holds
+CELL_NAME_RE = re.compile(r"\$c(width|height)\b")
+
+
+# enigma2's keywords for the end and the middle of the parent (on the box they would be those of the screen, not of the cell), and
+# the names of the cell's size without their "$"
+KEYWORD_RE = re.compile(r"(?<![\w$.])(e|c|cwidth|cheight)(?![\w.(])")
+
+
+def checkKeywords(value):
+    m = KEYWORD_RE.search(str(value))
     if m:
-        return fold(f"{term(cell)}*{m.group(1)}//100")
+        instead = "100% in a size and $cwidth or $cheight in a position" if m.group(1) == "e" else "center, $cwidth//2 or $cheight//2"
+        if len(m.group(1)) > 1:
+            instead = "$" + m.group(1)
+        raise TableError(f'"{value}": there is no "{m.group(1)}", write {instead}')
+
+
+def cellNames(body, w, h):
+    """The element body of a cell with "$cwidth" and "$cheight" in its position and size replaced by the width and height of the cell."""
+    if not isinstance(body, dict):
+        return body
+
+    def resolve(comp):
+        def number(m):
+            value = str(w if m.group(1) == "width" else h)
+            # at the start of a sum it needs no parentheses, like the "100%" of "100%-8"
+            return value if m.start() == 0 and comp[m.end():m.end() + 1] in ("", "+", "-") else term(value)
+        comp = comp.strip()
+        return fold(CELL_NAME_RE.sub(number, comp))
+
+    body = dict(body)
+    for key in ("position", "size", "width", "height"):
+        text = str(body.get(key, ""))
+        checkKeywords(text)
+        if CELL_NAME_RE.search(text):
+            body[key] = ",".join(resolve(comp) for comp in splitPair(text)) if key in ("position", "size") else resolve(text)
+    return body
+
+
+def cellSizeComponent(comp, cell):
+    """A size coordinate of an element in a cell: "100%"/"100%-8" from the size of the cell, "50%"/"50%-8" of it, else as it is."""
+    comp = str(comp).strip()
+    checkKeywords(comp)
+    m = re.fullmatch(r'(\d+(?:\.\d+)?)%([+-].+)?', comp)
+    if m:
+        share = cell if float(m.group(1)) == 100 else fold(f"{term(cell)}*{m.group(1)}//100")
+        return plus(share, m.group(2)) if m.group(2) else fold(str(share))
     return comp
 
 
@@ -451,16 +493,12 @@ def cellPosComponent(comp, origin, cell, size):
         return plus(origin, cell, f"-{term(size)}") if size is not None else origin
     if comp == "center":
         return plus(origin, f"({term(cell)}-{term(size)})//2") if size is not None else origin
-    if comp.startswith("e") and (len(comp) == 1 or comp[1] in "+-"):
-        return plus(origin, cell, comp[1:])
-    if comp.startswith("c") and (len(comp) == 1 or comp[1] in "+-"):
-        return plus(origin, f"{term(cell)}//2", comp[1:])
     return plus(origin, comp)
 
 
 # The width of a list without a size is not known when its rows are made (the table of a row needs it for its "*" columns): the
 # rows are made with this variable as the width, which the cell that places the list replaces by the width of the list (substituteListWidth).
-# The same for a list with a width like "e", which depends on the cell.
+# The same for a list with a width like "100%", which depends on the cell.
 # A list that no cell places is left with it: the compiler reports it as a variable that is not defined.
 LIST_WIDTH = "$__list_width"
 
@@ -547,12 +585,12 @@ def placeInCell(tag, body, x, y, w, h, align=None):
             body = substituteListWidth(body, w)
         body["size"] = f"{sw},{sh}"
     else:
-        # a part: its width/height params (if it has them) can be given like a size, "e" being the size of the cell, and
+        # a part: its width/height params (if it has them) can be given like a size, "100%" being the size of the cell, and
         # one that is not given is the cell's (a "$content" names a part too)
         name = str(body.get("file", ""))
         if name.startswith("$") or os.path.basename(name).startswith("screenpart_"):
-            body.setdefault("width", "e")
-            body.setdefault("height", "e")
+            body.setdefault("width", "100%")
+            body.setdefault("height", "100%")
         if "width" in body:
             body["width"] = cellSizeComponent(body["width"], w)
         if "height" in body:
@@ -655,6 +693,7 @@ def layoutTable(table):
             align = cellAlignment(cell)
             for child in items(cell.get("children")):
                 ctag, cbody = unwrapItem(child)
+                cbody = cellNames(cbody, w, h)
                 comment = child.comment if isinstance(child, Commented) else None
                 parts = splitPager(ctag, cbody, w, h) if ctag == "widget" and isinstance(cbody, dict) and "pager" in cbody else [(ctag, cbody)]
                 for ptag, pbody in parts:
@@ -707,10 +746,10 @@ def boxTable(tag, box):
             cells.append(Commented({"cell": body}, comment))
             continue
         if itag in INCLUDE_TAGS:   # a part is given the size of its place
-            body[main] = "e"
-            body.setdefault(cross, "e")
+            body[main] = "100%"
+            body.setdefault(cross, "100%")
         elif itag not in LAYOUT_TAGS and cross in body:   # an element narrower than the box
-            size = [body.pop(cross), "fit" if listItemHeight(itag, body) is not None else "e"]
+            size = [body.pop(cross), "fit" if listItemHeight(itag, body) is not None else "100%"]
             body["size"] = ",".join(str(v) for v in (size if tag == "vbox" else reversed(size)))
         cells.append(Commented({"cell": {"children": [Commented({itag: body}, comment, getattr(item, "line", None))]}}))
     if tag == "vbox":
@@ -743,12 +782,14 @@ def splitPager(tag, body, w, h):
     connection = body.get("name") or body.get("source")
     if not connection:
         raise TableError("a pager needs a list with a name or a source")
-    sw, sh = splitPair(body["size"]) if "size" in body else ("e", "e")
+    sw, sh = splitPair(body["size"]) if "size" in body else ("100%", "100%")
     x, y = splitPair(body.get("position", "0,0"))
-    if any(re.match(r"(center|[ec](?![\w(])|.*%)", str(v)) for v in (x, y)):
-        raise TableError("a list with a pager is placed by numbers, not by center, e, c or %")
+    for value in (x, y, sw, sh):
+        checkKeywords(value)
+    if any(re.match(r"(center|.*%)", str(v)) for v in (x, y)):
+        raise TableError("a list with a pager is placed by numbers, not by center or %")
     if w is None:
-        if "size" not in body or any(re.match(r"(fit$|e(?![\w(])|.*%)", v) for v in (sw, sh)):
+        if "size" not in body or any(re.match(r"(fit$|.*%)", v) for v in (sw, sh)):
             raise TableError("a pager needs a cell or box that places the list, or a size of the list")
     else:
         sw = cellSizeComponent(sw, w)
@@ -898,7 +939,7 @@ def buildCell(item, listWidth, name):
     height = str(item.pop("height"))
     width = item.pop("width", listWidth)
     if width is not None:
-        width = cellSizeComponent(width, listWidth)   # "e" is the width of the list: TemplatedMultiContent has no "e"
+        width = cellSizeComponent(width, listWidth)   # "100%" is the width of the list: TemplatedMultiContent has no "%"
     left, right, top, bottom = padding4(item.pop("padding", None))
     cell = {"itemHeight": int(height) if re.fullmatch(r"[0-9]+", height) else height}
     for key in CELL_KEYS:
@@ -923,9 +964,9 @@ def buildList(spec):
         raise TableError("a list needs an item, or items (a mapping of styles to items)")
     spec = dict(spec)
     converter = spec.pop("converter", "TemplatedMultiContent")
-    # without a size: the width of the cell that places it. A width that depends on the cell ("e", "e-8", "50%") is only known there too
+    # without a size: the width of the cell that places it. A width that depends on the cell ("100%", "100%-8", "50%") is only known there too
     listWidth = splitPair(spec["size"])[0] if "size" in spec else LIST_WIDTH
-    if cellSizeComponent(listWidth, LIST_WIDTH) != listWidth:
+    if cellSizeComponent(listWidth, LIST_WIDTH) != listWidth or CELL_NAME_RE.search(str(listWidth)):
         listWidth = LIST_WIDTH
     # the template needs the list of its fonts (a field refers to one by its place in it): by default the ones its fields
     # name - yml2xml makes it from the fields itself only for fonts written as "Family;Size", not for the names of the skin
@@ -1044,6 +1085,53 @@ def expandLists(text, origins, reported=None):
     return expandBlocks(text, origins, LIST_ITEM_RE, lambda _tag, value: buildList(value), "list", reported)
 
 
+GEOMETRY_RE = re.compile(r'\b(?:position|size|width|height):\s*"([^"]*)"')
+CONVERT_RE = re.compile(r"\s*(?:-\s+)?convert:")
+
+
+# the same in a convert: in the keys of its cell and in a template that is written as Python
+_NESTED = r"((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)"
+TEMPLATE_GEOMETRY_RES = (
+    GEOMETRY_RE,
+    re.compile(r'\bitem(?:Width|Height)"?:\s*"?([^",}]*)'),
+    re.compile(r"\b(?:pos|size):\s*\[([^\]]*)\]"),            # a raw field
+    re.compile(r'"\w+\s*:?=(?!=)\s*([^"]*)"'),               # a binding of the vars
+    re.compile(r"\b(?:pos|size)\s*=\s*\(" + _NESTED + r"\)"),   # Python
+)
+OWN_NAME_RE = re.compile(r"(?<![\w$.])([ec])\s*:?=(?!=)")
+
+
+def convertLines(lines):
+    """For each line the names "e" and "c" that the convert it belongs to binds itself (in its vars), or None if it is in no convert."""
+    result = [None] * len(lines)
+    i = 0
+    while i < len(lines):
+        end = i + 1
+        if CONVERT_RE.match(lines[i]):
+            while end < len(lines) and (not lines[end].strip() or indentLen(lines[end]) > indentLen(lines[i])):
+                end += 1
+            result[i:end] = [set(OWN_NAME_RE.findall("\n".join(lines[i:end])))] * (end - i)
+        i = end
+    return result
+
+
+def checkUnplaced(text, origins):
+    """Reports what is left in the expanded text of the size of a cell ($cwidth, $cheight) and of enigma2's keywords "e" and "c", in the
+    positions and sizes of what no cell holds. Also in a convert: TemplatedMultiContent knows neither, and the template would fail on the box."""
+    lines = text.split("\n")
+    for line, origin, own in zip(lines, origins, convertLines(lines)):
+        if line.lstrip().startswith("#"):
+            continue
+        code = line if own is None else re.sub(r"\s#\s.*", "", line)
+        for value in (value for regex in ((GEOMETRY_RE,) if own is None else TEMPLATE_GEOMETRY_RES) for value in regex.findall(code)):
+            names = [name for name in KEYWORD_RE.findall(value) if name not in (own or ())]
+            if CELL_NAME_RE.search(value):
+                print(f"ERROR: line {origin}: $cwidth and $cheight are the size of a cell, and no cell holds this: {line.strip()}")
+            elif names:
+                instead = {"e": "$width or $height", "c": "$width//2 or $height//2"}.get(names[0], "$" + names[0][1:])
+                print(f'ERROR: line {origin}: there is no "{names[0]}", write {instead}: {line.strip()}')
+
+
 def expand(text, origins=None):
     """The Mosaic source text with its loops, lists, tables, boxes and pagers expanded. origins: a list that is filled with the
     source line (counted from 1) of each line of the result - where an element of it was written, for --marks."""
@@ -1059,4 +1147,5 @@ def expand(text, origins=None):
             text, changed = expandTables(text, origins, reported)
         if not changed:   # then the pagers of the lists that nothing placed
             text, changed = expandPagers(text, origins, reported)
+    checkUnplaced(text, origins)
     return text
