@@ -171,7 +171,8 @@
 #         spacing: "10"                        # height), spacing and body, as above; its cells hold the fields
 #         body:
 #           - row:
-#               - cell: {children: [{text: {font: "md_body_medium", flags: RT_HALIGN_RIGHT|RT_VALIGN_CENTER, value: 2}}]}
+#               - cell: {children: [{text: {font: "md_body_medium", halign: "right", valign: "center", value: 2}}]}
+#                                            # other flags of a text: flags: RT_WRAP
 #               - ...
 #               - cell: {children: [{icon: {position: "0,center", size: "32,32", flags: BT_SCALE, value: 6}}]}
 #
@@ -1039,7 +1040,13 @@ def expandBlocks(text, origins, itemRe, build, what, reported=None, needs=None):
             i += 1
             continue
         try:
-            parsed = YmlParser("\n".join(block)).parseDocument()
+            parser = YmlParser("\n".join(block))
+            parsed = parser.parseDocument()
+            if parser.unread:   # a wrong indentation in it: left as it is, yml2xml reports the line
+                out.extend(lines[i:j])
+                new_origins.extend(origins[i:j])
+                i = j
+                continue
             sourceLines(parsed, origins, i)
             tag, value = unwrapItem(parsed[0])
             made = build(tag, value)

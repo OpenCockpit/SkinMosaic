@@ -81,6 +81,7 @@ class YmlParser():
             blank = []
         self.pos = 0
         self.root_line = None
+        self.unread = None   # the first line that could not be read, as (line, its text): see parseDocument
         self.scalar_entries = set()   # the entries that are the content of a block scalar
 
     def peek(self):
@@ -92,6 +93,10 @@ class YmlParser():
         for i, entry in enumerate(self.entries):
             if entry[4] and i not in self.scalar_entries:
                 print("ERROR: tab used for indentation - indentation must be spaces")
+        # Every level stops at a line that is not indented as it expects. One that no level takes ends the reading: it and all
+        # that follows would be missing in the result.
+        if any(not e[2] for e in self.entries[self.pos:]):   # (comments at the end are no loss)
+            self.unread = (self.entries[self.pos][6], self.entries[self.pos][3].rstrip())
         return document
 
     def parseBlock(self, indent):

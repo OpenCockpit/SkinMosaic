@@ -28,6 +28,8 @@
 #   - a "convert" node holding "cells" (a mapping of style names to such
 #     cells, sharing one "fonts" list) is the "templates" form of
 #     TemplatedMultiContent, one template per style - see fromDomainCells().
+#   - the "template" attribute of a widget (a list that evaluates it itself, see CinemaSkinCockpit's PyServiceList.py) can be a
+#     mapping with such a "cell" or "cells" instead of a text - see templateAttr().
 #   - a plain <convert type="X">text</convert> (no "cell" or template keys)
 #     is just an ordinary text-content element and goes through the normal
 #     path.
@@ -69,6 +71,17 @@ RAW_KWARG_KEYS = {"call", "flags", "direction"}
 PROGRESS_FIELD_KEYS = ("borderWidth", "foreColor", "foreColorSelected", "backColor", "backColorSelected", "cornerRadius", "cornerEdges")
 # the keys of a "rect" field (MultiContentEntryRectangle: a filled, framed or rounded rectangle, e.g. the track behind a progress bar)
 RECT_FIELD_KEYS = ("backgroundColor", "backgroundColorSelected", "borderWidth", "borderColor", "borderColorSelected", "cornerRadius", "cornerEdges")
+# the keys of a "text" field that are passed on to MultiContentEntryText as they are (backcolor/cornerRadius: a filled, rounded box
+# behind the text)
+TEXT_FIELD_KEYS = ("color", "color_sel", "backcolor", "backcolor_sel", "cornerRadius", "cornerEdges")
+# the "halign" and "valign" of a "text" and an "icon" field: "right" is RT_HALIGN_RIGHT for a text, BT_HALIGN_RIGHT for an icon.
+# Other flags (RT_WRAP, RT_BLEND, BT_SCALE, BT_KEEP_ASPECT_RATIO) are given as "flags"
+ALIGN_VALUES = {
+    "text": {"halign": ("left", "center", "right", "block"), "valign": ("top", "center", "bottom")},
+    "icon": {"halign": ("left", "center", "right"), "valign": ("top", "center", "bottom")},
+}
+# the "variant" of an "icon" field and the entry it stands for
+ICON_VARIANTS = {None: "MultiContentEntryPixmapAlphaBlend", "AlphaTest": "MultiContentEntryPixmapAlphaTest", "NoAlpha": "MultiContentEntryPixmap"}
 INDENT = "\t"
 BARE_VAR_RE = re.compile(r"^\$\w+$")
 # "%" only counts between two operands, so a trailing/leading "%" (e.g. "50%") is not a formula
@@ -199,6 +212,25 @@ def pyStr(value):
     return r
 
 
+class Code(str):
+    """A text that is Python code, not a string: pyVal writes it without quotes."""
+
+
+def numberOrVar(value):
+    """A number of a field (its value, its cornerRadius) can be a variable of the skin ("$row_text", "$radius_item"): the number
+    that is put in its place must not be in quotes."""
+    return Code(value) if isinstance(value, str) and BARE_VAR_RE.match(value) else value
+
+
+# a constant of the list that evaluates a "template" attribute: ROW_NAME, COLOR_FG, PERCENT_PROGRESS
+CONSTANT_RE = re.compile(r"^[A-Z]+(?:_[A-Z0-9]+)+$")
+
+
+def constants(field):
+    """A field of a "template" attribute: the texts that are names of constants (value: ROW_NAME, color: COLOR_FG) are code."""
+    return {k: Code(v) if k != "flags" and isinstance(v, str) and CONSTANT_RE.match(v) else v for k, v in field.items()}
+
+
 def pyVal(value, raw=False):
     if isinstance(value, dict) and "call" in value:
         return pyCall(value)  # nested call as a value, e.g. MultiContentTemplateColor(24)
@@ -217,7 +249,7 @@ def pyVal(value, raw=False):
     if isinstance(value, bool):
         return "True" if value else "False"
     if isinstance(value, str):
-        return value if raw else pyStr(value)
+        return str(value) if raw or isinstance(value, Code) else pyStr(value)
     return repr(value)
 
 
@@ -464,7 +496,24 @@ def internFonts(cell):
 RECT_TEXT_KEYS = {"backgroundColor": "backcolor", "backgroundColorSelected": "backcolor_sel", "borderWidth": "border_width", "borderColor": "border_color"}
 
 
-def fromDomainField(kind, field, font_index):
+def fieldFlags(kind, field):
+    """The flags of a "text" or an "icon" field: its halign and valign, and its "flags". None if it has none of them."""
+    prefix = "RT" if kind == "text" else "BT"
+    own = str(field.get("flags", ""))
+    align = []
+    for key, values in ALIGN_VALUES[kind].items():
+        if key in field:
+            if field[key] not in values:
+                raise ValueError(f'{kind} field: {key} is one of {", ".join(values)}, not {field[key]}')
+            if f"{prefix}_{key.upper()}_" in own or f"{prefix}_ALIGN_" in own:
+                raise ValueError(f'{kind} field with {key} twice: {field[key]} and {own}')
+            align.append(f"{prefix}_{key.upper()}_{field[key].upper()}")
+    own = [own] if own else []
+    return "|".join(align + own if kind == "text" else own + align) or None
+
+
+def fromDomainField(kind, field, font_index, attribute=False):
+    """attribute: the field is one of a "template" attribute, whose list has constants and a MultiContentEntryRectangle."""
     if kind == "raw":
         kwargs = field.get("kwargs")
         font_val = kwargs.get("font") if kwargs else None
@@ -475,28 +524,41 @@ def fromDomainField(kind, field, font_index):
             field = {**field, "kwargs": {**kwargs, "font": font_index[fontKey(font_val)]}}
         return field
 
+    if attribute:
+        field = constants(field)
     pos, size = parsePosSize(field)
 
     if kind == "text":
         kwargs = {"pos": pos, "size": size}
         if "font" in field:
             kwargs["font"] = font_index[field["font"]]
-        kwargs["flags"] = field["flags"]
-        kwargs["text"] = field["value"]
-        for k in ("color", "color_sel"):
+        flags = fieldFlags(kind, field)
+        if flags:   # MultiContentEntryText's own default (top left) otherwise
+            kwargs["flags"] = flags
+        kwargs["text"] = numberOrVar(field["value"])
+        for k in TEXT_FIELD_KEYS:
             if k in field:
-                kwargs[k] = field[k]
+                kwargs[k] = numberOrVar(field[k]) if k == "cornerRadius" else field[k]
         return {"call": "MultiContentEntryText", "kwargs": kwargs}
 
     if kind == "icon":
-        call = "MultiContentEntryPixmapAlphaTest" if field.get("variant") == "AlphaTest" \
-            else "MultiContentEntryPixmapAlphaBlend"
-        kwargs = {"pos": pos, "size": size, "png": field["value"]}
+        if field.get("variant") not in ICON_VARIANTS:
+            raise ValueError(f'an icon field with an unknown variant: {field["variant"]}')
+        call = ICON_VARIANTS[field.get("variant")]
+        kwargs = {"pos": pos, "size": size, "png": numberOrVar(field["value"])}
         if "backcolor" in field:
             kwargs["backcolor"] = field["backcolor"]
-        if "flags" in field:   # MultiContentEntryPixmapAlpha*'s own default (0) otherwise
-            kwargs["flags"] = field["flags"]
+        flags = fieldFlags(kind, field)
+        if flags:   # MultiContentEntryPixmapAlpha*'s own default (0) otherwise
+            kwargs["flags"] = flags
         return {"call": call, "kwargs": kwargs}
+
+    if kind == "rect" and attribute:
+        kwargs = {"pos": pos, "size": size}
+        for k in RECT_FIELD_KEYS:
+            if k in field:
+                kwargs[k] = numberOrVar(field[k]) if k == "cornerRadius" else field[k]
+        return {"call": "MultiContentEntryRectangle", "kwargs": kwargs}
 
     if kind == "rect":
         # an empty text with a background: TemplatedMultiContent has no MultiContentEntryRectangle
@@ -505,20 +567,20 @@ def fromDomainField(kind, field, font_index):
         kwargs = {"pos": pos, "size": size, "text": ""}
         for k in RECT_FIELD_KEYS:
             if k in field:
-                kwargs[RECT_TEXT_KEYS.get(k, k)] = field[k]
+                kwargs[RECT_TEXT_KEYS.get(k, k)] = numberOrVar(field[k]) if k == "cornerRadius" else field[k]
         return {"call": "MultiContentEntryText", "kwargs": kwargs}
 
     if kind == "progress":
-        kwargs = {"pos": pos, "size": size, "percent": field["value"]}
+        kwargs = {"pos": pos, "size": size, "percent": numberOrVar(field["value"])}
         for k in PROGRESS_FIELD_KEYS:
             if k in field:
-                kwargs[k] = field[k]
+                kwargs[k] = numberOrVar(field[k]) if k == "cornerRadius" else field[k]
         return {"call": "MultiContentEntryProgress", "kwargs": kwargs}
 
     raise ValueError(f"unknown domain field kind: {kind}")
 
 
-def fromDomainCell(cell, shared=None):
+def fromDomainCell(cell, shared=None, attribute=False):
     """shared: (fonts, font_index) of the cells of a "cells" mapping (see fromDomainCells), which share one fonts list."""
     fonts, font_index = shared if shared is not None else internFonts(cell)
 
@@ -533,7 +595,7 @@ def fromDomainCell(cell, shared=None):
 
     for item in cell.get("fields", []):
         kind, field = unwrapField(item)
-        template.append(fromDomainField(kind, field, font_index))
+        template.append(fromDomainField(kind, field, font_index, attribute))
 
     body = {"template": template}
     if "vars" in cell:
@@ -546,7 +608,7 @@ def fromDomainCell(cell, shared=None):
     return body
 
 
-def fromDomainCells(body):
+def fromDomainCells(body, attribute=False):
     """A convert with "cells": a mapping of style names to cells, the "templates" of TemplatedMultiContent (the template of a
     style the source asks for, "default" otherwise). The cells share the fonts: the convert's own "fonts" list, or the ones
     their fields name.
@@ -570,7 +632,7 @@ def fromDomainCells(body):
     fonts, font_index = internFonts(merged)
     templates = {}
     for name, cell in cells.items():
-        templates[name] = fromDomainCell(cell or {}, (fonts, font_index))
+        templates[name] = fromDomainCell(cell or {}, (fonts, font_index), attribute)
         templates[name].pop("fonts", None)
     result = {"templates": templates}
     if fonts:
@@ -578,6 +640,29 @@ def fromDomainCells(body):
     if "itemHeight" in cells["default"]:
         result["itemHeight"] = cells["default"]["itemHeight"]
     return result
+
+
+def templateAttr(template):
+    """The Python text of a "template" attribute that is written as a mapping with a "cell" or "cells", like in a convert:
+
+        template:
+          cell:
+            itemHeight: 40
+            itemWidth: 150
+            fonts: ["md_label_medium"]
+            fields:
+              - table: ...
+
+    The widget evaluates it with its own constants (value: ROW_NAME, color: COLOR_FG). In single quotes, as far as possible: it
+    becomes an attribute of the XML."""
+    if "cells" in template:
+        body = fromDomainCells(template, attribute=True)
+    elif isinstance(template.get("cell"), dict):
+        body = fromDomainCell(template["cell"], attribute=True)
+    else:
+        raise ValueError('a "template" that is a mapping needs a "cell" or "cells"')
+    text = renderConvertTemplate(body)
+    return text if "'" in text else text.replace('"', "'")
 
 
 def isIfKey(key, value):
@@ -684,6 +769,8 @@ def renderNode(tag, body, level, lines, mark=None, line=None, in_defaults=False)
         attrs = {k: v for k, v in body.items() if k not in ("children", "text")}
     if tag in POSITIONED_TAGS and not in_defaults and "position" not in attrs:
         attrs = {"position": "0,0", **attrs}
+    if isinstance(attrs.get("template"), dict):
+        attrs["template"] = templateAttr(attrs["template"])
     attr_str = renderAttrs(tag, attrs)
     if mark and line and tag not in NO_MARK_TAGS:
         attr_str += f' {MARK_ATTR}="{xmlEscapeAttr(f"{mark}:{line}")}"'
@@ -726,6 +813,9 @@ def yml2xml(text, is_full_document, mark=None):
     origins = []
     parser = YmlParser(expand(text, origins))
     root = parser.parseDocument()
+    if parser.unread:
+        line, content = parser.unread
+        print(f"ERROR: line {origins[line - 1]}: wrong indentation, this line and all that follow are left out: {content}")
     if mark and root is not None:   # a mark names the line of the source, not the one of the expanded text
         sourceLines(root, origins, 0)
         parser.root_line = origins[parser.root_line - 1]

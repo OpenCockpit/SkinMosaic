@@ -389,16 +389,17 @@ def parseConvertTemplate(text):
 # ---------------------------------------------------------------------------
 
 TEXT_REQUIRED_KWARGS = {"pos", "size", "flags", "text"}
-TEXT_OPTIONAL_KWARGS = {"font", "color", "color_sel"}
+TEXT_FIELD_KEYS = ("color", "color_sel", "backcolor", "backcolor_sel", "cornerRadius", "cornerEdges")
+TEXT_OPTIONAL_KWARGS = {"font"} | set(TEXT_FIELD_KEYS)
 TEXT_ALLOWED_KWARGS = TEXT_REQUIRED_KWARGS | TEXT_OPTIONAL_KWARGS
 ICON_REQUIRED_KWARGS = {"pos", "size", "png", "flags"}
 ICON_ALLOWED_KWARGS = ICON_REQUIRED_KWARGS | {"backcolor"}
-# MultiContentEntryPixmapAlphaTest is otherwise identical to the far more
+# MultiContentEntryPixmapAlphaTest and MultiContentEntryPixmap are otherwise identical to the far more
 # common ...AlphaBlend - the value here is the "variant:" a field carries to
 # tell them back apart on the way to XML, None for the common case (left
 # unmarked in the domain field, matching e.g. border_width only ever being
 # present when relevant).
-ICON_CALLS = {"MultiContentEntryPixmapAlphaBlend": None, "MultiContentEntryPixmapAlphaTest": "AlphaTest"}
+ICON_CALLS = {"MultiContentEntryPixmapAlphaBlend": None, "MultiContentEntryPixmapAlphaTest": "AlphaTest", "MultiContentEntryPixmap": "NoAlpha"}
 PROGRESS_REQUIRED_KWARGS = {"pos", "size", "percent"}
 PROGRESS_FIELD_KEYS = ("borderWidth", "foreColor", "foreColorSelected", "backColor", "backColorSelected", "cornerRadius", "cornerEdges")
 PROGRESS_ALLOWED_KWARGS = PROGRESS_REQUIRED_KWARGS | set(PROGRESS_FIELD_KEYS)
@@ -454,7 +455,7 @@ def toDomainField(entry, fonts):
                 field["font"] = font
             field["flags"] = kwargs["flags"]
             field["value"] = kwargs["text"]
-            for k in ("color", "color_sel"):
+            for k in TEXT_FIELD_KEYS:
                 if k in kwargs:
                     field[k] = kwargs[k]
             return "text", field
