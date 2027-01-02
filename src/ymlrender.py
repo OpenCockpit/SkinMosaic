@@ -22,7 +22,8 @@ warning. It looks for
   - a text that does not fit its widget and is not cut with an ellipsis (a label with ellipsis="0", a list row), with the
     texts of --data or what the widget's convert shows (a text of a widget of which nothing is known is not judged)
   - a text over another text: where the texts are, not the widgets; alternatives (the same objectTypes, another conditional, widgets
-    that are shown and hidden by the receiver, widgets in the same place) are not overlaps
+    that are shown and hidden by the receiver, widgets in the same place) are not overlaps; the same text twice (two clocks, of which
+    the code shows one) is only a note
   - a text color that is hard to read on the surface it is on: a warning if it is on a dark and on a bright picture behind the screen,
     a note if only on one of them
   - a widget that reaches out of its screen, a color or a font the skin does not define, an error of the compiler
@@ -127,8 +128,9 @@ def workDir(skinyml):
     return os.path.join(tempfile.gettempdir(), "ymlrender-cache", key)
 
 
-def compile(skinyml, screens, commondir, work):    # pylint: disable=redefined-builtin
+def compile(skinyml, screens, commondir, work, compiler=HERE):    # pylint: disable=redefined-builtin
     """skin.yml -> compiled XML holding only the screens asked for, with an _src="file:line" on every element.
+    compiler is the directory of yml2xml.py and xmlinc.py (ymlcheck has an older one for an old revision).
     Returns its path, the messages of the compiler, and the directories the marks of the sources must be mapped back from."""
     srcdir, cmndir, outdir = (os.path.join(work, d) for d in ("src", "cmn", "out"))
     syncSources(os.path.dirname(skinyml), srcdir)
@@ -137,9 +139,9 @@ def compile(skinyml, screens, commondir, work):    # pylint: disable=redefined-b
         syncSources(os.path.dirname(commondir), cmndir, False)
     os.makedirs(outdir, exist_ok=True)
     skinxml = os.path.join(srcdir, "skin.xml")
-    run([os.path.join(HERE, "yml2xml.py"), "-i", os.path.join(srcdir, os.path.basename(skinyml)), "-o", skinxml], "yml2xml")
+    run([os.path.join(compiler, "yml2xml.py"), "-i", os.path.join(srcdir, os.path.basename(skinyml)), "-o", skinxml], "yml2xml")
     out = os.path.join(outdir, f"compiled_{os.getpid()}.xml")
-    cmd = [os.path.join(HERE, "xmlinc.py"), "-i", skinxml, "-o", out, "-d", outdir, "-c", cmndir, "--marks"]
+    cmd = [os.path.join(compiler, "xmlinc.py"), "-i", skinxml, "-o", out, "-d", outdir, "-c", cmndir, "--marks"]
     for name in screens:
         cmd += ["-n", name]
     log = run(cmd, "xmlinc")
@@ -576,7 +578,7 @@ class Renderer:
             return None
         if back and e.get("transparent") != "1" and back[3]:
             filled(img, x, y, w, h, back, radius(e))
-        if render in NO_TEXT or (e.get("source") or "").startswith("session.VideoPicture"):    # a picture, a bar: no text
+        if render in NO_TEXT or e.get("name") == "PositionGauge" or (e.get("source") or "").startswith("session.VideoPicture"):    # a picture, a bar: no text
             return None
         if w < 8 or (e.get("font") or "").split(";")[-1].strip() == "0":    # a marker or a frame: no room or no size for a text
             return None
@@ -686,6 +688,13 @@ def exclusive(a, b):
     return bool(oa) and oa == ob
 
 
+def sameText(a, b):
+    """the same source with the same converts twice: they show the same text, so one of them is meant to be seen at a time (two clocks)"""
+    def what(e):
+        return e.get("source"), [(c.get("type"), (c.text or "").strip()) for c in e.findall("convert")]
+    return bool(a.get("source")) and what(a) == what(b)
+
+
 def label(e):
     return e.get("name") or e.get("source") or e.get("addon") or (e.get("text") or e.tag)[:20]
 
@@ -712,7 +721,8 @@ def lintScreen(renderer, name, grid=0, contrast=3.0):
             bx, by, bw, bh = b["extent"] or (b["x"], b["y"], b["w"], b["h"])
             iw, ih = min(ax + aw, bx + bw) - max(ax, bx), min(ay + ah, by + bh) - max(ay, by)
             if iw > 4 and ih > 4 and not exclusive(a["e"], b["e"]) and (a["x"], a["y"], a["w"], a["h"]) != (b["x"], b["y"], b["w"], b["h"]):
-                skin.warn(name, a["e"], f"'{label(a['e'])}' and '{label(b['e'])}' overlap by {iw}x{ih}px (the other is at {shortMark(b['e'])})")
+                skin.warn(name, a["e"], f"'{label(a['e'])}' and '{label(b['e'])}' overlap by {iw}x{ih}px (the other is at {shortMark(b['e'])})",
+                          "info" if sameText(a["e"], b["e"]) else "warn")
 
     # the contrast of the text colors
     default = skin.rgba("md_on_surface", (255, 255, 255, 255), quiet=True)

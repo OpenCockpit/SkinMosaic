@@ -1,0 +1,14 @@
+#!/bin/bash
+# ymlusers <domain | skin.yml | skin dir | compiled skin.xml> [<screen> ...] [-o list.md|list.json] [--enigma2 dir] [--box dir | --no-box]
+# Who uses the screens of a skin: for every screen the classes that ask for it, in which file, under which condition, where they are
+# opened, and which widgets they provide. Without the name of a screen it prints what looks wrong: screens no code asks for, screens that
+# are only a fallback behind another one, widgets that no class of the screen provides, and screen classes of the plugin without a screen.
+# -o writes the list of all screens. Nothing is changed in the skin. See the head of src/ymlusers.py.
+here=$(dirname "$0")
+skin="$1"
+shift
+if [ ! -e "$skin" ] || [ "$skin" = "." ]; then
+	domain=$("$here/getdomain" "$skin")
+	[ -n "$domain" ] && skin="$here/../$domain"
+fi
+exec python "$here/src/ymlusers.py" "$skin" "$@"

@@ -5,6 +5,12 @@ SkinMosaic is a skin design kit for enigma2 system and plugin skins providing:
 - **an offline compiler**, `ymlcompile`, that compiles a skin into the plain, flat XML enigma2 loads.
 - **`ymlhtml`** (prototype), that turns the screens of a skin into HTML: a page of its own to look at (`ymlhtml skin.yml Setup -o dir`), or with `--live` the
   screens of the whole skin as files that a page which knows the receiver fills with what the box shows (WebRemoteCockpit).
+- **`ymlcheck`**, all checks of a skin in one command, for after a change: `ymlcheck MovieCockpit` (or `.`, or `all`) compiles the skin beside `rel`, compares
+  every screen with git (`--rev`, default `HEAD`; `--changes` lists what has changed in them) and reports double widgets, missing pictures, unused sources, old
+  names in the docs, layout problems, and screens and widgets the code does not know. What was wrong before is marked; the exit code is 1 if there is a problem.
+- **`ymlusers`**, which code uses the screens: `ymlusers MovieCockpit` lists the screens nobody asks for and the widgets no class provides,
+  `ymlusers CinemaSkinCockpit PinInput` prints all about a screen (the classes, when they ask for it, where they are opened, their widgets), `-o FILE` writes the
+  list of all screens (`.md` or `.json`). It reads the sources of enigma2 and of the plugins next to SkinMosaic, and the plugins of the box.
 
 ## The mosaic skin design concept
 

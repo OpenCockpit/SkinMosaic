@@ -1,0 +1,47 @@
+#!/bin/bash
+# ymlcheck [<domain> ... | all] [--rev REV] [--changes] [--no-render] [--no-users] [-v]
+# Checks the skin of a domain (default: the one of the current directory) after a change, with one result: compiles it in the temp
+# directory, compares every screen with a git revision (default HEAD), and looks for double widgets, missing pictures, unused and
+# identical sources, old names in the docs, layout problems (ymlrender --lint) and screens or widgets the code does not know (ymlusers);
+# runs the checks the skin has in its tools directory as well. Nothing is changed, neither in dev nor in rel.
+# The exit code is 1 if there is a problem. See the head of src/ymlcheck.py.
+here=$(dirname "$0")
+args=()
+skins=0
+skip=
+for arg in "$@"; do
+	case "$arg" in
+	--rev)
+		args+=("$arg")
+		skip=1
+		continue
+		;;
+	-*) args+=("$arg") ;;
+	*)
+		if [ -n "$skip" ]; then
+			args+=("$arg")
+		elif [ "$arg" = "all" ]; then
+			args+=("all")
+			skins=1
+		else
+			domain=$("$here/getdomain" "$arg")
+			if [ -z "$domain" ]; then
+				echo "ymlcheck: no valid domain: $arg"
+				exit 2
+			fi
+			args+=("$domain")
+			skins=1
+		fi
+		;;
+	esac
+	skip=
+done
+if [ "$skins" = 0 ]; then
+	domain=$("$here/getdomain" .)
+	if [ -z "$domain" ]; then
+		echo "ymlcheck: no valid domain specified"
+		exit 2
+	fi
+	args+=("$domain")
+fi
+exec python "$here/src/ymlcheck.py" "${args[@]}"
